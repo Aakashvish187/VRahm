@@ -1,0 +1,318 @@
+/* ==========================================================================
+   VRAHM MOBILE REBUILD V1.0 — Dedicated Mobile Presentation Layer
+   Desktop (1024px+) remains 100% untouched.
+   ========================================================================== */
+
+#mobile-shell {
+  display: none;
+}
+
+body.is-mobile #mobile-shell {
+  display: block;
+}
+
+/* Completely hide ALL desktop HUD, sidebar, speedometer, GPS & keyboard hints on mobile */
+body.is-mobile #hud-panel,
+body.is-mobile #minimap-panel,
+body.is-mobile #dashboard-hud,
+body.is-mobile #home-screen,
+body.is-mobile .hud-help,
+body.is-mobile .desktop-only {
+  display: none !important;
+}
+
+/* 1. Mobile Welcome Screen (compact overlay over live 3D city) */
+#mob-welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 42;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px 14px calc(22px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, rgba(14, 17, 20, 0.12) 0%, rgba(14, 17, 20, 0.82) 100%);
+}
+
+#mob-welcome[hidden] {
+  display: none !important;
+}
+
+.mob-welcome-card {
+  width: 100%;
+  max-width: 400px;
+  background: rgba(24, 27, 30, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+  padding: 18px 16px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+
+.mob-welcome-card h1 {
+  margin: 8px 0 4px;
+  font-size: 21px;
+  color: var(--ivory);
+}
+
+.mob-welcome-card p {
+  margin: 0 0 14px;
+  font-size: 12px;
+  color: var(--ivory-muted);
+}
+
+.mob-welcome-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.mob-welcome-actions .mob-cta-primary {
+  grid-column: 1 / -1;
+  min-height: 50px;
+  font-size: 14px;
+  font-weight: 800;
+  background: linear-gradient(135deg, var(--forest), #2c7155);
+  border: 1px solid var(--gold);
+}
+
+.mob-welcome-actions button {
+  min-height: 46px;
+  font-size: 13px;
+}
+
+/* 2. Mobile Top Bar (Brand + Locality | GPS + Cam + Pause) */
+#mob-top-bar {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  left: calc(8px + env(safe-area-inset-left, 0px));
+  right: calc(8px + env(safe-area-inset-right, 0px));
+  z-index: 20;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+#mob-top-bar[hidden] {
+  display: none !important;
+}
+
+.mob-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(24, 27, 30, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 11px;
+  color: var(--ivory);
+}
+
+.mob-loc-tag {
+  background: var(--forest);
+  color: var(--ivory);
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.mob-top-btns {
+  pointer-events: auto;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.mob-top-btns button {
+  min-height: 36px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: rgba(24, 27, 30, 0.76);
+  border: 1px solid var(--border-subtle);
+}
+
+/* 3. Compact Top-Center Speedometer + Collapsed GPS Turn Strip */
+#mob-speedo {
+  position: fixed;
+  top: calc(50px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(20, 23, 26, 0.72);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 4px 12px;
+  pointer-events: none;
+}
+
+#mob-speedo[hidden] {
+  display: none !important;
+}
+
+.mob-spd-val {
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ivory);
+}
+
+.mob-spd-unit {
+  font-size: 9px;
+  color: var(--ivory-muted);
+}
+
+.mob-spd-gear {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--gold);
+  min-width: 18px;
+  text-align: center;
+}
+
+.mob-rpm-track {
+  width: 44px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.mob-rpm-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--forest), var(--gold));
+}
+
+#mob-gps-pill {
+  position: fixed;
+  top: calc(86px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 18;
+  max-width: 90vw;
+  background: rgba(20, 23, 26, 0.74);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+  color: var(--gold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+}
+
+#mob-gps-pill[hidden] {
+  display: none !important;
+}
+
+/* 4. Mobile Touch Controls positioned cleanly above Bottom Navigation */
+body.is-mobile #touch-controls {
+  bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  padding: 0 calc(10px + env(safe-area-inset-right, 0px)) 0 calc(10px + env(safe-area-inset-left, 0px));
+}
+
+body.is-mobile #touch-controls button {
+  background: rgba(22, 25, 28, 0.56);
+  backdrop-filter: blur(4px);
+}
+
+body.is-mobile .steer-btn {
+  width: 58px;
+  height: 58px;
+}
+
+body.is-mobile .pedal {
+  min-width: 66px;
+  height: 60px;
+}
+
+body.is-mobile .aux-btn {
+  min-height: 40px;
+  padding: 0 9px;
+  font-size: 10px;
+}
+
+/* 5. Mobile Bottom Navigation Bar (Drive | Explore | Properties | Garage | More) */
+#mob-bottom-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 25;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  padding: 4px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: rgba(20, 23, 26, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 1px solid var(--border-subtle);
+}
+
+#mob-bottom-nav[hidden] {
+  display: none !important;
+}
+
+#mob-bottom-nav button {
+  min-height: 46px;
+  padding: 4px 2px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ivory-muted);
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+
+#mob-bottom-nav button.mob-nav-active {
+  color: var(--gold);
+  background: rgba(201, 162, 77, 0.12);
+}
+
+/* Landscape mobile: tuck bottom nav & tighten vertical spacing */
+@media (max-height: 500px) and (orientation: landscape) {
+  body.is-mobile #mob-speedo {
+    top: calc(8px + env(safe-area-inset-top, 0px));
+  }
+
+  body.is-mobile #mob-gps-pill {
+    top: calc(42px + env(safe-area-inset-top, 0px));
+  }
+
+  body.is-mobile #mob-bottom-nav {
+    display: none !important;
+  }
+
+  body.is-mobile #touch-controls {
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  }
+
+  body.is-mobile .steer-btn {
+    width: 50px;
+    height: 50px;
+  }
+
+  body.is-mobile .pedal {
+    height: 50px;
+    min-width: 58px;
+  }
+}

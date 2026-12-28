@@ -1,4 +1,5 @@
 import './styles/main.css';
+import './styles/mobile.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createEngine } from './core/engine.js';
@@ -19,6 +20,7 @@ import { createRoutePlanner } from './geo/routePlanner.js';
 import { createPropertyStore } from './data/propertyStore.js';
 import { createCustomerStore } from './customer/customerStore.js';
 import { createCustomerAccountUI } from './ui/customerAccountUI.js';
+import { createMobileShell } from './ui/mobileShell.js';
 import { AHMEDABAD_LANDMARKS, getDistanceKm } from './data/ahmedabadZones.js';
 import { trackEvent } from './analytics/eventTracker.js';
 import { createPropertyDiscoveryUI } from './ui/propertyDiscoveryUI.js';
@@ -213,6 +215,7 @@ async function init() {
     let countdownTimer = 0;
     let lastCountdownInt = 4;
 
+    let mobileShell = null;
     function syncGameplayUI(showDriveHud, showMissionHud = false) {
       if (showDriveHud) $('home-screen').hidden = true;
       $('hud-panel').hidden = !showDriveHud;
@@ -220,6 +223,7 @@ async function init() {
       $('dashboard-hud').hidden = !showDriveHud;
       $('touch-controls').hidden = !showDriveHud;
       $('mission-hud').hidden = !showMissionHud;
+      mobileShell?.setDrivingMode(showDriveHud);
     }
 
     let screens = null;
@@ -728,6 +732,29 @@ async function init() {
 
     const homeCustBtn = $('home-customer-account');
     if (homeCustBtn) homeCustBtn.onclick = () => customerUI.open('account');
+
+    mobileShell = createMobileShell({
+      onEnterCity: () => enterFreeDrive(false),
+      onOpenProperties: () => propUI.openDiscovery(),
+      onOpenSearch: () => {
+        $('geo-drawer').hidden = false;
+        setTimeout(() => mapLibre.resize(), 80);
+      },
+      onOpenGarage: () => $('home-garage').click(),
+      onOpenAccount: () => customerUI.open('account'),
+      onOpenRadio: () => $('btn-radio').click(),
+      onOpenSettings: () => $('home-settings').click(),
+      onOpenMapSheet: () => {
+        $('geo-drawer').hidden = false;
+        setTimeout(() => mapLibre.resize(), 80);
+      },
+      onSwitchCamera: () => switchCamera(),
+      onToggleSky: () => $('btn-sky').click(),
+      onToggleDrift: () => $('btn-drift').click(),
+      onToggleVehicle: () => toggleVehicleSeat(),
+      onPause: () => togglePause(true),
+      onSetQuality: (q) => qualityManager.apply(q),
+    });
     const modalCustBtn = $('btn-open-customer-account');
     if (modalCustBtn) {
       modalCustBtn.onclick = () => {
@@ -1144,6 +1171,11 @@ async function init() {
 
           camSys.update(dt, player.mesh, state.anchors, state.speedKmh, city.solid);
           hud.update(state, camSys.getMode().label);
+          mobileShell?.updateHud({
+            speedKmh: state.speedKmh,
+            gear: state.gearLabel || 'N',
+            rpmNorm: (state.rpm || 800) / 7000,
+          });
           updateSunTarget(state.position);
           city.updateChunks(state.position, qualityManager.getChunkRadius());
 
@@ -1174,9 +1206,23 @@ async function init() {
               $('gps-turn-main').textContent = prog.arrived ? `ARRIVED: ${prog.name}` : prog.nextTurn;
               $('gps-turn-sub').textContent = `${prog.currentRoad} • ${(prog.distanceMeters / 1000).toFixed(2)} km (~${prog.etaMinutes} min)`;
             }
+            mobileShell?.updateHud({
+              speedKmh: state.speedKmh,
+              gear: state.gearLabel || 'N',
+              rpmNorm: (state.rpm || 800) / 7000,
+              gpsText: prog.arrived
+                ? `Arrived: ${prog.name}`
+                : `${prog.nextTurn} (${prog.distToTurn}m) • ~${prog.etaMinutes}m`,
+            });
           } else {
             $('hud-route').hidden = true;
             if (turnBanner) turnBanner.hidden = true;
+            mobileShell?.updateHud({
+              speedKmh: state.speedKmh,
+              gear: state.gearLabel || 'N',
+              rpmNorm: (state.rpm || 800) / 7000,
+              gpsText: 'Bodakdev • Tap for Navigation & Map',
+            });
           }
 
           // Free-drive Property Destination Parking -> VISIT PROPERTY

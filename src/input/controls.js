@@ -81,27 +81,47 @@ export function createInputManager(callbacks = {}) {
     }
   });
 
-  window.addEventListener('blur', () => {
+  function clearAllHolds() {
     for (const k in keys) keys[k] = 0;
+    document.querySelectorAll('[data-k].active').forEach((b) => b.classList.remove('active'));
+    callbacks.onHorn?.(false);
+  }
+
+  window.addEventListener('blur', clearAllHolds);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearAllHolds();
   });
 
-  // Bind touch/pointer hold buttons
+  // Bind multi-touch & pointer hold buttons (iOS Safari safe: prevents stuck steering/gas)
   document.querySelectorAll('[data-k]').forEach((btn) => {
     const k = btn.dataset.k;
     const press = (e) => {
-      e.preventDefault();
+      if (e.cancelable) e.preventDefault();
       keys[k] = 1;
       btn.classList.add('active');
       if (k === 'horn') callbacks.onHorn?.(true);
     };
-    const release = () => {
+    const release = (e) => {
+      if (e && e.cancelable) e.preventDefault();
       keys[k] = 0;
       btn.classList.remove('active');
       if (k === 'horn') callbacks.onHorn?.(false);
     };
-    btn.onpointerdown = press;
-    btn.onpointerup = release;
-    btn.onpointerleave = release;
+    btn.addEventListener('touchstart', press, { passive: false });
+    btn.addEventListener('touchend', release, { passive: false });
+    btn.addEventListener('touchcancel', release, { passive: false });
+    btn.onpointerdown = (e) => {
+      if (e.pointerType === 'touch') return;
+      press(e);
+    };
+    btn.onpointerup = (e) => {
+      if (e.pointerType === 'touch') return;
+      release(e);
+    };
+    btn.onpointerleave = (e) => {
+      if (e.pointerType === 'touch') return;
+      release(e);
+    };
     btn.onpointercancel = release;
   });
 

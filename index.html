@@ -474,6 +474,88 @@
     </div>
   </div>
 
+  <!-- Dedicated Mobile Presentation Layer (Mobile Rebuild v1.0) -->
+  <div id="mobile-shell">
+    <!-- Mobile Welcome Screen -->
+    <div id="mob-welcome">
+      <div class="mob-welcome-card">
+        <div class="brand-badge">VRAHM &bull; AHMEDABAD</div>
+        <h1>Explore &amp; Drive Ahmedabad</h1>
+        <p>Bodakdev &bull; Thaltej &bull; SG Highway &bull; Real-Estate Discovery</p>
+        <div class="mob-welcome-actions">
+          <button id="mob-wel-drive" class="mob-cta-primary">ENTER 3D CITY (DRIVE)</button>
+          <button id="mob-wel-props" class="secondary">Explore Properties</button>
+          <button id="mob-wel-garage" class="secondary">Vehicle Garage</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile Top Bar -->
+    <div id="mob-top-bar" hidden>
+      <div class="mob-pill">
+        <span class="brand-dot"></span>
+        <b>VRAHM</b>
+        <span class="mob-loc-tag">Bodakdev</span>
+      </div>
+      <div class="mob-top-btns">
+        <button id="mob-btn-map" aria-label="Open Navigation Map">Map</button>
+        <button id="mob-btn-cam" aria-label="Switch Camera">Cam</button>
+        <button id="mob-btn-pause" aria-label="Pause">❚❚</button>
+      </div>
+    </div>
+
+    <!-- Mobile Top-Center Compact Speedometer -->
+    <div id="mob-speedo" hidden>
+      <span id="mob-spd-val" class="mob-spd-val">0</span>
+      <span class="mob-spd-unit">KM/H</span>
+      <span id="mob-spd-gear" class="mob-spd-gear">N</span>
+      <div class="mob-rpm-track"><div id="mob-rpm-fill" class="mob-rpm-fill"></div></div>
+    </div>
+
+    <!-- Mobile Collapsed GPS Turn Pill -->
+    <div id="mob-gps-pill" hidden>
+      <span id="mob-gps-text">Bodakdev &bull; Tap for Navigation &amp; Map</span>
+    </div>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav id="mob-bottom-nav" aria-label="Mobile Navigation" hidden>
+      <button data-mnav="drive" class="mob-nav-active"><span>🚗</span><span>Drive</span></button>
+      <button data-mnav="explore"><span>🧭</span><span>Explore</span></button>
+      <button data-mnav="properties"><span>🏢</span><span>Properties</span></button>
+      <button data-mnav="garage"><span>🏎</span><span>Garage</span></button>
+      <button data-mnav="more"><span>☰</span><span>More</span></button>
+    </nav>
+
+    <!-- Mobile More Bottom Sheet -->
+    <div id="mob-more-sheet" class="modal-backdrop mobile-sheet-backdrop" hidden>
+      <div class="modal-card mobile-sheet">
+        <div class="geo-drawer-head">
+          <div>
+            <div class="brand-badge">VRAHM CONTROLS</div>
+            <h3 style="margin:4px 0 0">More Options</h3>
+          </div>
+          <button id="mob-more-close" class="mini-btn" aria-label="Close">✕</button>
+        </div>
+        <div class="mobile-sheet-grid">
+          <button id="mob-more-profile" class="secondary">My Account</button>
+          <button id="mob-more-radio" class="secondary">Radio &amp; Music</button>
+          <button id="mob-more-sky" class="secondary">Sky / Time</button>
+          <button id="mob-more-drift" class="secondary">Toggle Drift</button>
+          <button id="mob-more-exit" class="secondary">Exit / Enter Car</button>
+          <button id="mob-more-settings" class="secondary">Settings</button>
+        </div>
+        <div style="margin-top:12px">
+          <div style="font-size:11px;color:var(--ivory-muted);margin-bottom:6px">Graphics Quality Profile:</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+            <button class="secondary mobile-mode-btn" data-mqual="low">LOW</button>
+            <button class="secondary mobile-mode-btn selected" data-mqual="medium">MEDIUM</button>
+            <button class="secondary mobile-mode-btn" data-mqual="high">HIGH</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Mobile / Touch Driving Controls -->
   <div id="touch-controls" hidden>
     <div class="touch-left">
