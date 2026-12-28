@@ -1,0 +1,414 @@
+import { VEHICLE_PROFILES } from '../entities/vehicleProfiles.js';
+
+/**
+ * Arcade-simulation hybrid 2.5D vehicle physics:
+ * - Local forward + lateral velocity decomposition (real inertia & tire grip)
+ * - Speed-dependent steering & handbrake drift
+ * - 5-speed automatic gear progression + reverse + simulated RPM & fuel
+ * - Weight transfer (pitch/roll) & suspension heave
+ * - Multi-point OBB collision against buildings & traffic
+ * - Road boundary detection & nearest-road reset
+ */
+export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
+  const profile = VEHICLE_PROFILES[profileId] || VEHICLE_PROFILES.hatchback;
+
+  // Build spatial hash of road segments for fast road-boundary & reset queries
+  const roadGrid = new Map();
+  const CELL = 80;
+  for (const p of paths) {
+    for (let i = 0; i < p.q.length - 1; i++) {
+      const a = p.q[i];
+      const b = p.q[i + 1];
+      const seg = { ax: a.x, az: a.y, bx: b.x, bz: b.y, halfW: p.w * 0.5 + 2.2 };
+      const minI = Math.floor(Math.min(a.x, b.x) / CELL);
+      const maxI = Math.floor(Math.max(a.x, b.x) / CELL);
+      const minJ = Math.floor(Math.min(a.y, b.y) / CELL);
+      const maxJ = Math.floor(Math.max(a.y, b.y) / CELL);
+      for (let ix = minI; ix <= maxI; ix++) {
+        for (let iz = minJ; iz <= maxJ; iz++) {
+          const key = `${ix},${iz}`;
+          if (!roadGrid.has(key)) roadGrid.set(key, []);
+          roadGrid.get(key).push(seg);
+        }
+      }
+    }
+  }
+
+  function nearestRoadInfo(x, z) {
+    const cx = Math.floor(x / CELL);
+    const cz = Math.floor(z / CELL);
+    let bestDistSq = Infinity;
+    let bestSeg = null;
+    let bestProjX = x;
+    let bestProjZ = z;
+
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const segs = roadGrid.get(`${cx + dx},${cz + dz}`);
+        if (!segs) continue;
+        for (const s of segs) {
+          const abx = s.bx - s.ax;
+          const abz = s.bz - s.az;
+          const lenSq = abx * abx + abz * abz || 1;
+          const t = Math.max(0, Math.min(1, ((x - s.ax) * abx + (z - s.az) * abz) / lenSq));
+          const px = s.ax + abx * t;
+          const pz = s.az + abz * t;
+          const dSq = (x - px) * (x - px) + (z - pz) * (z - pz);
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            bestSeg = s;
+            bestProjX = px;
+            bestProjZ = pz;
+          }
+        }
+      }
+    }
+
+    const onRoad = bestSeg ? bestDistSq <= bestSeg.halfW * bestSeg.halfW : false;
+    return { onRoad, bestSeg, bestProjX, bestProjZ };
+  }
+
+  let transmissionMode = 'AUTO'; // 'AUTO' | 'MANUAL'
+  let manualGearIndex = 1; // 1..gearRatios.length, 0=N, -1=R
+  let driftMode = false;
+  let currentElevationY = 0;
+
+  const state = {
+    x: startPos.x,
+    y: 0,
+    z: startPos.z,
+    angle: startAngle,
+    vx: 0,
+    vz: 0,
+    steerAngle: 0,
+    wheelSpin: 0,
+    pitch: 0,
+    roll: 0,
+    heave: 0,
+    gear: 'N',
+    gearIndex: 0,
+    transmissionMode: 'AUTO',
+    driftMode: false,
+    drifting: false,
+    rpm: profile.idleRpm || 850,
+    redlineWarning: false,
+    fuel: 100,
+    braking: false,
+    reversing: false,
+    offRoad: false,
+    collided: false,
+    forwardSpeed: 0,
+  };
+
+  function setTransmissionMode(mode) {
+    transmissionMode = mode === 'MANUAL' ? 'MANUAL' : 'AUTO';
+    state.transmissionMode = transmissionMode;
+    if (transmissionMode === 'MANUAL' && manualGearIndex === 0) {
+      manualGearIndex = 1;
+    }
+  }
+
+  function setDriftMode(enabled) {
+    driftMode = Boolean(enabled);
+    state.driftMode = driftMode;
+  }
+
+  function shiftUp() {
+    if (transmissionMode !== 'MANUAL') return;
+    manualGearIndex = Math.min(profile.gearRatios.length, manualGearIndex + 1);
+  }
+
+  function shiftDown() {
+    if (transmissionMode !== 'MANUAL') return;
+    manualGearIndex = Math.max(-1, manualGearIndex - 1);
+  }
+
+  function resetToRoad() {
+    const info = nearestRoadInfo(state.x, state.z);
+    if (info.bestSeg) {
+      state.x = info.bestProjX;
+      state.z = info.bestProjZ;
+      state.angle = Math.atan2(
+        info.bestSeg.bx - info.bestSeg.ax,
+        info.bestSeg.bz - info.bestSeg.az
+      );
+    } else {
+      state.x = startPos.x;
+      state.z = startPos.z;
+      state.angle = startAngle;
+    }
+    state.vx = 0;
+    state.vz = 0;
+    state.steerAngle = 0;
+    state.pitch = 0;
+    state.roll = 0;
+    state.forwardSpeed = 0;
+  }
+
+  function checkCarCollision(nx, nz, nAngle, solid, trafficList) {
+    const sinA = Math.sin(nAngle);
+    const cosA = Math.cos(nAngle);
+    const hw = profile.width * 0.48;
+    const hl = profile.length * 0.48;
+
+    // 6-point OBB perimeter against building footprints
+    const sampleOffsets = [
+      [0, hl],
+      [-hw, hl * 0.85],
+      [hw, hl * 0.85],
+      [-hw, -hl * 0.85],
+      [hw, -hl * 0.85],
+      [0, -hl],
+    ];
+    for (const [lx, lz] of sampleOffsets) {
+      const wx = nx + lx * cosA + lz * sinA;
+      const wz = nz - lx * sinA + lz * cosA;
+      if (solid(wx, wz)) return 'building';
+    }
+
+    // Traffic bounding radius check (skip hidden/pooled vehicles)
+    for (const o of trafficList) {
+      if (!o.m.visible) continue;
+      const q = o.m.position;
+      const dx = q.x - nx;
+      const dz = q.z - nz;
+      if (dx * dx + dz * dz < 6.2) return 'traffic';
+    }
+    return null;
+  }
+
+  function step(dt, input, solid, trafficList) {
+    const throttle = Math.max(0, input.go);
+    const brakeInput = Math.max(0, -input.go);
+    const steerInput = input.turn; // +1 left, -1 right
+    const handbrake = Boolean(input.handbrake);
+    const clutchHeld = transmissionMode === 'MANUAL' && Boolean(input.clutch);
+
+    const sinA = Math.sin(state.angle);
+    const cosA = Math.cos(state.angle);
+
+    // Project world velocity into car local frame (+Z forward, +X left)
+    let vForward = state.vx * sinA + state.vz * cosA;
+    let vLateral = state.vx * cosA - state.vz * sinA;
+
+    const speedAbs = Math.abs(vForward);
+
+    // Road boundary check
+    const roadInfo = nearestRoadInfo(state.x, state.z);
+    state.offRoad = !roadInfo.onRoad;
+
+    // Longitudinal forces using realistic gear ratios
+    let accel = 0;
+    state.braking = false;
+    state.reversing = false;
+    const ratios = profile.gearRatios || [3.5, 2.0, 1.35, 1.0, 0.78];
+
+    if (transmissionMode === 'AUTO') {
+      if (vForward < -0.25) {
+        state.gearIndex = -1;
+      } else if (speedAbs < 0.25 && throttle === 0) {
+        state.gearIndex = 0;
+      } else {
+        if (state.gearIndex <= 0) state.gearIndex = 1;
+        // Shift based on current RPM vs redline
+        if (state.rpm > profile.redlineRpm * 0.88 && state.gearIndex < ratios.length) {
+          state.gearIndex += 1;
+        } else if (state.rpm < profile.idleRpm * 2.1 && state.gearIndex > 1) {
+          state.gearIndex -= 1;
+        }
+      }
+    } else {
+      state.gearIndex = manualGearIndex;
+    }
+
+    const activeRatio =
+      state.gearIndex > 0
+        ? ratios[state.gearIndex - 1]
+        : state.gearIndex === -1
+          ? ratios[0]
+          : 0;
+
+    if (handbrake) {
+      state.braking = true;
+      accel = -Math.sign(vForward) * profile.handbrakeDecel;
+      if (speedAbs < 0.4) vForward = 0;
+    } else if (throttle > 0) {
+      if (vForward < -0.5 && transmissionMode === 'AUTO') {
+        state.braking = true;
+        accel = profile.brakeForce;
+      } else if (state.gearIndex === -1) {
+        state.reversing = true;
+        accel = -profile.engineForce * 0.65 * throttle;
+      } else if (state.gearIndex === 0 || clutchHeld) {
+        accel = 0; // Neutral or clutch held: engine disconnects from wheels
+      } else {
+        // Torque multiplied by gear ratio, tapered near redline
+        const gearFactor = Math.min(1.65, activeRatio / 1.45);
+        const revLimiter = state.rpm >= profile.maxRpm * 0.97 ? 0.05 : 1.0;
+        accel = throttle * profile.engineForce * gearFactor * revLimiter;
+      }
+    } else if (brakeInput > 0) {
+      if (vForward > 0.5) {
+        state.braking = true;
+        accel = -profile.brakeForce * brakeInput;
+      } else if (transmissionMode === 'AUTO' || state.gearIndex === -1) {
+        state.reversing = true;
+        accel = -profile.engineForce * 0.55 * brakeInput;
+      }
+    }
+
+    // Rolling + aero + off-road drag
+    const offRoadDrag = state.offRoad ? 2.4 : 0;
+    const drag =
+      (profile.rollingDrag + offRoadDrag) * Math.sign(vForward) +
+      profile.aeroDrag * vForward * speedAbs;
+
+    const prevVForward = vForward;
+    vForward += (accel - (speedAbs > 0.05 ? drag : 0)) * dt;
+    if (Math.abs(throttle) === 0 && Math.abs(brakeInput) === 0 && Math.abs(vForward) < 0.12) {
+      vForward = 0;
+    }
+    vForward = Math.max(-profile.maxSpeedReverse, Math.min(profile.maxSpeedForward, vForward));
+
+    // Speed-dependent steering
+    const maxSteerAtSpeed =
+      profile.maxSteerAngle / (1 + speedAbs * profile.steerSpeedFactor);
+    const targetSteer = steerInput * maxSteerAtSpeed;
+    const steerRate = steerInput !== 0 ? 5.5 : 8.0;
+    state.steerAngle += (targetSteer - state.steerAngle) * Math.min(1, steerRate * dt);
+
+    // Bicycle-model yaw rate
+    let yawRate = 0;
+    if (speedAbs > 0.15) {
+      const turnDir = vForward >= 0 ? 1 : -1;
+      yawRate = (speedAbs / profile.wheelbase) * Math.tan(state.steerAngle) * turnDir;
+      if (handbrake && speedAbs > 4) yawRate *= 1.35;
+      else if (driftMode && speedAbs > 5) yawRate *= 1.28;
+    }
+    const nextAngle = state.angle + yawRate * dt;
+
+    // Lateral tire grip damping (lower during handbrake or Drift Mode for controlled slide)
+    const grip = handbrake
+      ? profile.handbrakeLateralGrip
+      : driftMode
+        ? profile.lateralGrip * 0.16
+        : profile.lateralGrip;
+    vLateral *= Math.exp(-grip * dt);
+    state.drifting = (driftMode || handbrake) && Math.abs(vLateral) > 0.8 && speedAbs > 4.5;
+
+    // Reconstruct world velocity: in Drift/Handbrake mode, momentum resists instant heading change
+    const velAngle =
+      driftMode || handbrake
+        ? state.angle + (nextAngle - state.angle) * 0.35
+        : nextAngle;
+    const nSin = Math.sin(velAngle);
+    const nCos = Math.cos(velAngle);
+    const nextVx = vForward * nSin + vLateral * nCos;
+    const nextVz = vForward * nCos - vLateral * nSin;
+
+    const nextX = state.x + nextVx * dt;
+    const nextZ = state.z + nextVz * dt;
+
+    // Multi-point OBB collision check
+    state.collided = false;
+    state.collidedType = null;
+    const hitType = checkCarCollision(nextX, nextZ, nextAngle, solid, trafficList);
+    if (hitType) {
+      state.collided = true;
+      state.collidedType = hitType;
+      // Damp velocity and allow slight slide along free axis
+      if (!checkCarCollision(nextX, state.z, nextAngle, solid, trafficList)) {
+        state.x = nextX;
+        state.vx = nextVx * 0.25;
+        state.vz = -nextVz * 0.2;
+      } else if (!checkCarCollision(state.x, nextZ, nextAngle, solid, trafficList)) {
+        state.z = nextZ;
+        state.vx = -nextVx * 0.2;
+        state.vz = nextVz * 0.25;
+      } else {
+        state.vx = -nextVx * 0.25;
+        state.vz = -nextVz * 0.25;
+      }
+      state.angle = nextAngle;
+    } else {
+      state.x = nextX;
+      state.z = nextZ;
+      state.angle = nextAngle;
+      state.vx = nextVx;
+      state.vz = nextVz;
+    }
+
+    // Wheel spin & suspension weight transfer
+    state.forwardSpeed = vForward;
+    state.wheelSpin += (vForward * dt) / profile.wheelRadius;
+
+    const longG = (vForward - prevVForward) / Math.max(dt, 0.001);
+    const targetPitch = Math.max(-0.06, Math.min(0.06, -longG * 0.0025));
+    const targetRoll = Math.max(-0.08, Math.min(0.08, yawRate * speedAbs * 0.0035));
+    state.pitch += (targetPitch - state.pitch) * Math.min(1, 10 * dt);
+    state.roll += (targetRoll - state.roll) * Math.min(1, 10 * dt);
+    state.heave = state.offRoad
+      ? Math.sin(state.wheelSpin * 2.5) * 0.025 * Math.min(1, speedAbs / 6)
+      : 0;
+
+    // Gear label & physical RPM from wheel speed + gear ratio + final drive
+    if (state.gearIndex === -1) {
+      state.gear = 'R';
+      const wheelRpm = (speedAbs / (2 * Math.PI * profile.wheelRadius)) * 60;
+      state.rpm = Math.min(profile.maxRpm, (profile.idleRpm || 850) + wheelRpm * ratios[0] * profile.finalDrive * 0.65);
+    } else if (state.gearIndex === 0 || clutchHeld) {
+      state.gear = clutchHeld ? `${state.gearIndex} (C)` : 'N';
+      state.rpm = (profile.idleRpm || 850) + throttle * 3800;
+    } else {
+      state.gear = String(state.gearIndex);
+      const wheelRpm = (speedAbs / (2 * Math.PI * profile.wheelRadius)) * 60;
+      const calcRpm = wheelRpm * activeRatio * profile.finalDrive;
+      state.rpm = Math.max(
+        profile.idleRpm || 850,
+        Math.min(profile.maxRpm, calcRpm + throttle * 450)
+      );
+    }
+    state.redlineWarning = state.rpm >= (profile.redlineRpm || 6200);
+
+    // Gentle simulated fuel usage
+    state.fuel = Math.max(5, state.fuel - (0.002 + throttle * 0.008) * dt);
+
+    return {
+      ...state,
+      speedKmh: Math.round(speedAbs * 3.6),
+      rpmNormalized: Math.min(1, state.rpm / (profile.maxRpm || 6800)),
+    };
+  }
+
+  function teleportTo(x, z) {
+    state.x = x;
+    state.z = z;
+    resetToRoad();
+  }
+
+  function bounceBack() {
+    state.vx = -state.vx * 0.45;
+    state.vz = -state.vz * 0.45;
+    state.x += state.vx * 0.04;
+    state.z += state.vz * 0.04;
+  }
+
+  function setElevation(y) {
+    currentElevationY = y;
+    state.y = y;
+  }
+
+  return {
+    profile,
+    state,
+    step,
+    resetToRoad,
+    teleportTo,
+    bounceBack,
+    setTransmissionMode,
+    setDriftMode,
+    shiftUp,
+    shiftDown,
+    setElevation,
+  };
+}

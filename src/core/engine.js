@@ -1,0 +1,77 @@
+import * as THREE from 'three';
+
+/**
+ * Creates the WebGLRenderer, PerspectiveCamera, and daylight-lit city Scene
+ * with a player-tracking directional shadow rig.
+ */
+export function createEngine() {
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: 'high-performance',
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  document.body.appendChild(renderer.domElement);
+
+  const camera = new THREE.PerspectiveCamera(
+    60,
+    window.innerWidth / window.innerHeight,
+    0.2,
+    4500
+  );
+
+  function handleResize() {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', handleResize);
+
+  // City scene with warm Ahmedabad daylight sky and atmospheric distance fog
+  const cityScene = new THREE.Scene();
+  cityScene.background = new THREE.Color(0xc8dce8);
+  cityScene.fog = new THREE.Fog(0xc8dce8, 350, 2200);
+
+  const hemiLight = new THREE.HemisphereLight(0xf6f9fc, 0x6f7368, 0.85);
+  cityScene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0xfff5e4, 1.35);
+  sunLight.position.set(160, 260, 110);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.width = 2048;
+  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.camera.near = 20;
+  sunLight.shadow.camera.far = 900;
+  const shadowExtent = 180;
+  sunLight.shadow.camera.left = -shadowExtent;
+  sunLight.shadow.camera.right = shadowExtent;
+  sunLight.shadow.camera.top = shadowExtent;
+  sunLight.shadow.camera.bottom = -shadowExtent;
+  sunLight.shadow.bias = -0.0005;
+  cityScene.add(sunLight);
+  cityScene.add(sunLight.target);
+
+  /**
+   * Keeps the directional shadow frustum centered near the player/camera
+   * so shadows remain crisp without needing a city-wide shadow map.
+   */
+  function updateSunTarget(targetPos) {
+    // Snap to 4m texel grid to prevent shadow swimming
+    const snapX = Math.round(targetPos.x / 4) * 4;
+    const snapZ = Math.round(targetPos.z / 4) * 4;
+    sunLight.target.position.set(snapX, 0, snapZ);
+    sunLight.position.set(snapX + 160, 260, snapZ + 110);
+  }
+
+  return {
+    renderer,
+    camera,
+    cityScene,
+    sunLight,
+    updateSunTarget,
+  };
+}

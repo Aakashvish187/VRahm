@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+Allow: /legal.html
+Disallow: /portal.html
+Sitemap: https://virtualahmedabad.vercel.app/sitemap.xml

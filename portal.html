@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Virtual Ahmedabad — Builder &amp; Admin Portal</title>
+</head>
+<body>
+  <div id="portal-env-banner" class="dev-banner">
+    <span id="portal-env-text">Checking Supabase configuration...</span>
+    <div style="display:flex;gap:8px;align-items:center">
+      <button id="btn-dev-role" class="btn secondary" style="padding:4px 10px;font-size:11px" hidden>Switch Role (Builder / Admin)</button>
+      <a href="/legal.html" class="btn secondary" style="padding:4px 10px;font-size:11px;text-decoration:none">Privacy &amp; Terms</a>
+      <a href="/" class="btn secondary" style="padding:4px 10px;font-size:11px;text-decoration:none">Open 3D City</a>
+    </div>
+  </div>
+
+  <!-- Auth View -->
+  <div id="auth-view" class="main-area" style="max-width:460px;margin:30px auto">
+    <div class="panel-box">
+      <div class="brand">VIRTUAL AHMEDABAD &bull; PORTAL</div>
+      <h2 style="margin:0 0 12px">Builder &amp; Admin Sign In</h2>
+      <div style="display:flex;gap:8px;margin-bottom:14px">
+        <button id="tab-login" class="btn">Login</button>
+        <button id="tab-register" class="btn secondary">Register Builder</button>
+      </div>
+
+      <form id="login-form" style="display:flex;flex-direction:column;gap:10px">
+        <label>Email <input name="email" type="email" required></label>
+        <label>Password <input name="password" type="password" required></label>
+        <button class="btn" type="submit">Sign In</button>
+      </form>
+
+      <form id="register-form" style="display:flex;flex-direction:column;gap:10px" hidden>
+        <label>Company / Builder Name <input name="companyName" required></label>
+        <label>RERA Registration (Optional) <input name="rera"></label>
+        <label>Official Email <input name="email" type="email" required></label>
+        <label>Phone <input name="phone" type="tel" required></label>
+        <label>Official Website <input name="website" type="url" placeholder="https://..."></label>
+        <label>Password <input name="password" type="password" minlength="6" required></label>
+        <button class="btn" type="submit">Register Builder Account</button>
+      </form>
+      <div id="auth-msg" style="margin-top:10px;color:var(--gold);font-size:12px"></div>
+    </div>
+  </div>
+
+  <!-- Authenticated Portal Layout -->
+  <div id="portal-app" class="portal-layout" hidden>
+    <aside class="sidebar">
+      <div class="brand">VIRTUAL AHMEDABAD</div>
+      <div id="portal-user-badge" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
+      <button class="nav-btn active" data-tab="overview">Dashboard Overview</button>
+      <button class="nav-btn" data-tab="projects">My Projects</button>
+      <button class="nav-btn" data-tab="analytics">Analytics &amp; Funnel</button>
+      <button class="nav-btn" data-tab="leads">Leads CRM</button>
+      <button class="nav-btn" data-tab="visits">Site Visits</button>
+      <button class="nav-btn" data-tab="add">Add / Edit Project</button>
+      <button class="nav-btn" data-tab="enquiries">Enquiry Log</button>
+      <button class="nav-btn" data-tab="admin" id="nav-admin" hidden>Admin Verification</button>
+      <button class="nav-btn" id="btn-logout" style="margin-top:auto;color:#ffb3b3">Sign Out</button>
+    </aside>
+
+    <main class="main-area">
+      <!-- Overview -->
+      <section id="sec-overview">
+        <h2>Builder Dashboard</h2>
+        <div class="cards-row" id="overview-cards"></div>
+      </section>
+
+      <!-- My Projects -->
+      <section id="sec-projects" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <h2 style="margin:0">My Property Projects</h2>
+          <button id="btn-new-proj" class="btn">+ Add New Project</button>
+        </div>
+        <div class="panel-box" style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr><th>Project</th><th>Locality</th><th>Type</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="projects-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Add / Edit Project -->
+      <section id="sec-add" hidden>
+        <h2 id="form-heading">Add New Property Project</h2>
+        <form id="project-form" class="panel-box">
+          <input type="hidden" name="id">
+          <div class="form-grid">
+            <label>Project Name * <input name="projectName" required></label>
+            <label>Builder / Developer Name * <input name="builderName" required></label>
+            <label>Property Type *
+              <select name="propertyType">
+                <option value="Residential">Residential</option>
+                <option value="Commercial">Commercial</option>
+                <option value="Mixed Use">Mixed Use</option>
+              </select>
+            </label>
+            <label>Category *
+              <select name="category">
+                <option value="Residential Apartments">Residential Apartments</option>
+                <option value="Villas">Villas</option>
+                <option value="Commercial Offices">Commercial Offices</option>
+                <option value="Shops">Shops</option>
+                <option value="Showrooms">Showrooms</option>
+                <option value="Plots">Plots</option>
+              </select>
+            </label>
+            <label>Ahmedabad Locality * <input name="locality" value="Bodakdev" required></label>
+            <label>Project Status *
+              <select name="projectStatus">
+                <option value="Under Construction">Under Construction</option>
+                <option value="Ready to Move">Ready to Move</option>
+              </select>
+            </label>
+            <label>Full Address * <input name="address" required></label>
+            <label>Official Website <input name="officialWebsite" type="url" placeholder="https://..."></label>
+            <label>Contact Number * <input name="contactNumber" type="tel" required></label>
+            <label>Email Address * <input name="contactEmail" type="email" required></label>
+            <label>Latitude * <input name="lat" type="number" step="0.000001" value="23.036497" required></label>
+            <label>Longitude * <input name="lng" type="number" step="0.000001" value="72.512598" required></label>
+          </div>
+
+          <div style="margin-top:12px">
+            <small style="color:var(--gold)">Click on the Ahmedabad OpenStreetMap below to pick exact project coordinates:</small>
+            <div id="picker-map" class="picker-map"></div>
+          </div>
+
+          <div class="form-grid" style="margin-top:10px">
+            <label>Amenities (comma separated) <input name="amenities" placeholder="Clubhouse, Parking, Garden"></label>
+            <label>Configurations <input name="configurations" placeholder="2 &amp; 3 BHK"></label>
+          </div>
+          <label style="margin-top:10px">Project Description <textarea name="description" rows="3"></textarea></label>
+
+          <div class="form-grid" style="margin-top:12px">
+            <label>Property Photos (JPG/PNG/WEBP &le; 5MB)
+              <input id="up-photos" type="file" accept=".jpg,.jpeg,.png,.webp" multiple>
+            </label>
+            <label>Floor Plans (JPG/PNG/WEBP &le; 5MB)
+              <input id="up-plans" type="file" accept=".jpg,.jpeg,.png,.webp" multiple>
+            </label>
+            <label>Brochure (PDF &le; 10MB)
+              <input id="up-brochure" type="file" accept=".pdf">
+            </label>
+            <label>3D Exterior Model (.GLB/.GLTF &le; 25MB)
+              <input id="up-model" type="file" accept=".glb,.gltf">
+            </label>
+            <label>3D Interior Model (.GLB/.GLTF &le; 25MB)
+              <input id="up-interior-model" type="file" accept=".glb,.gltf">
+            </label>
+          </div>
+          <div id="up-thumbs" class="media-thumbs"></div>
+          <div id="up-status" style="font-size:12px;color:var(--gold);margin-top:6px"></div>
+
+          <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+            <button type="submit" data-mode="draft" class="btn secondary">Save as Draft</button>
+            <button type="submit" data-mode="submitted" class="btn">Submit for Admin Verification</button>
+          </div>
+          <div id="proj-save-msg" style="margin-top:8px;color:var(--gold);font-size:12px"></div>
+        </form>
+      </section>
+
+      <!-- Enquiries -->
+      <section id="sec-enquiries" hidden>
+        <h2>Customer Enquiries &amp; Site Visit Requests</h2>
+        <div class="panel-box" style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr><th>Project</th><th>Customer</th><th>Phone / Email</th><th>Type</th><th>Message</th></tr>
+            </thead>
+            <tbody id="enquiries-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Analytics & Funnel -->
+      <section id="sec-analytics" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div>
+            <h2 style="margin:0">Builder Analytics &amp; Business Intelligence</h2>
+            <small style="color:var(--muted)">Reflects actual recorded VRAHM platform events only.</small>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <select id="ana-date-range" class="btn secondary" style="padding:6px 10px">
+              <option value="today">Today</option>
+              <option value="7d">Last 7 Days</option>
+              <option value="30d" selected>Last 30 Days</option>
+              <option value="90d">Last 90 Days</option>
+              <option value="custom">Custom Range</option>
+            </select>
+            <input id="ana-start" type="date" hidden>
+            <input id="ana-end" type="date" hidden>
+            <button id="btn-export-perf" class="btn secondary">Export Performance CSV</button>
+          </div>
+        </div>
+        <div class="cards-row" id="ana-kpi-cards"></div>
+        <div class="panel-box" style="margin-top:14px">
+          <h3 style="margin-top:0">Customer Journey Funnel</h3>
+          <div id="ana-funnel"></div>
+        </div>
+        <div class="panel-box" style="margin-top:14px;overflow-x:auto">
+          <h3 style="margin-top:0">Property Performance Ranking</h3>
+          <table>
+            <thead>
+              <tr><th>Project</th><th>Locality</th><th>Impressions</th><th>Views</th><th>Nav Starts</th><th>Arrivals</th><th>Tours</th><th>Website</th><th>Enquiries</th><th>Visits</th></tr>
+            </thead>
+            <tbody id="ana-prop-tbody"></tbody>
+          </table>
+        </div>
+        <div class="panel-box" style="margin-top:14px;overflow-x:auto">
+          <h3 style="margin-top:0">Locality Demand Analytics (VRAHM Platform Activity)</h3>
+          <table>
+            <thead>
+              <tr><th>Locality</th><th>Views &amp; Impressions</th><th>Navigations</th><th>Enquiries &amp; Visits</th></tr>
+            </thead>
+            <tbody id="ana-loc-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Leads CRM -->
+      <section id="sec-leads" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <h2 style="margin:0">Lead Management CRM</h2>
+          <button id="btn-export-leads" class="btn secondary">Export Leads CSV</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+          <input id="lead-search" type="text" placeholder="Search customer, phone, email, project..." style="flex:1;min-width:200px">
+          <select id="lead-status-filter">
+            <option value="all">All Statuses</option>
+            <option value="new">New</option>
+            <option value="contacted">Contacted</option>
+            <option value="interested">Interested</option>
+            <option value="site_visit_scheduled">Site Visit Scheduled</option>
+            <option value="site_visit_completed">Site Visit Completed</option>
+            <option value="converted">Converted</option>
+            <option value="not_interested">Not Interested</option>
+          </select>
+          <select id="lead-sort">
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+            <option value="status">Sort by Status</option>
+          </select>
+        </div>
+        <div class="panel-box" style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr><th>Customer</th><th>Contact</th><th>Property</th><th>Status</th><th>Source</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="leads-tbody"></tbody>
+          </table>
+        </div>
+        <div id="lead-detail-panel" class="panel-box" style="margin-top:14px" hidden></div>
+      </section>
+
+      <!-- Site Visits -->
+      <section id="sec-visits" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <h2 style="margin:0">Site Visit Requests</h2>
+          <button id="btn-export-visits" class="btn secondary">Export Site Visits CSV</button>
+        </div>
+        <div class="panel-box" style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr><th>Project</th><th>Customer</th><th>Date &amp; Time</th><th>Status</th><th>Manage</th></tr>
+            </thead>
+            <tbody id="visits-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Admin Verification -->
+      <section id="sec-admin" hidden>
+        <h2>Admin Verification &amp; Publishing</h2>
+        <div class="panel-box" style="overflow-x:auto">
+          <table>
+            <thead>
+              <tr><th>Project</th><th>Builder</th><th>Status</th><th>Admin Actions</th></tr>
+            </thead>
+            <tbody id="admin-tbody"></tbody>
+          </table>
+        </div>
+        <h3>Approval Audit Log</h3>
+        <div class="panel-box" id="admin-logs" style="font-size:12px;color:var(--muted)"></div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="/src/portal/portalApp.js"></script>
+</body>
+</html>

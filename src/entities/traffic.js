@@ -1,0 +1,309 @@
+import {
+  TRAFFIC_TYPES,
+  createTrafficVehicleMesh,
+  createCowMesh,
+  setTrafficNightLights,
+  updateEmergencyLights,
+} from './trafficModels.js';
+
+export const DENSITY_PRESETS = {
+  low: 60,
+  normal: 140,
+  heavy: 240,
+};
+
+const TYPE_DISTRIBUTION = [
+  'scooter',
+  'scooter',
+  'motorcycle',
+  'motorcycle',
+  'auto',
+  'auto',
+  'hatchback',
+  'hatchback',
+  'sedan',
+  'suv',
+  'van',
+  'bus',
+  'truck',
+  'police',
+  'ambulance',
+];
+
+const GRID_CELL = 36;
+const MAX_POOL = DENSITY_PRESETS.heavy;
+
+export function createTrafficSystem(scene, paths, nodes, pool, signals, solid) {
+  let densityMode = 'normal';
+  try {
+    const saved = localStorage.getItem('va_traffic_density');
+    if (saved && DENSITY_PRESETS[saved]) densityMode = saved;
+  } catch {
+    // Ignore storage errors
+  }
+
+  function spawnOn(list, nearPos = null) {
+    let p = list[(Math.random() * list.length) | 0];
+    if (nearPos && list.length > 10) {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const cand = list[(Math.random() * list.length) | 0];
+        const pt = cand.q[0];
+        const dSq = (pt.x - nearPos.x) ** 2 + (pt.y - nearPos.z) ** 2;
+        if (dSq > 140 * 140 && dSq < 520 * 520) {
+          p = cand;
+          break;
+        }
+      }
+    }
+    const i = (Math.random() * (p.q.length - 1)) | 0;
+    return { p, i, n: i + 1, t: Math.random() };
+  }
+
+  const traffic = [];
+  for (let k = 0; k < MAX_POOL; k++) {
+    const type = TYPE_DISTRIBUTION[k % TYPE_DISTRIBUTION.length];
+    const spec = TRAFFIC_TYPES[type];
+    const o = spawnOn(k < 120 ? pool : paths);
+    o.type = type;
+    o.spec = spec;
+    o.m = createTrafficVehicleMesh(type, k);
+    o.targetSpeed = spec.maxSpeed * (0.82 + Math.random() * 0.25);
+    o.speed = o.targetSpeed * 0.5;
+    o.laneShift = 0;
+    o.x = 0;
+    o.z = 0;
+    o.dx = 0;
+    o.dz = 1;
+    scene.add(o.m);
+    traffic.push(o);
+  }
+
+  for (let k = 0; k < 20; k++) {
+    const o = spawnOn(paths);
+    const a = o.p.q[o.i];
+    const cx = a.x + o.p.w * 0.45;
+    const cz = a.y + 1.5;
+    if (solid && solid(cx, cz)) continue;
+    const cow = createCowMesh();
+    cow.position.set(cx, 0, cz);
+    cow.rotation.y = Math.random() * Math.PI * 2;
+    scene.add(cow);
+  }
+
+  const spatialGrid = new Map();
+  let visibleCount = 0;
+  let emergencyNearby = false;
+
+  function setDensity(mode) {
+    if (!DENSITY_PRESETS[mode]) return;
+    densityMode = mode;
+    try {
+      localStorage.setItem('va_traffic_density', mode);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function advanceAlongGraph(o, distStep, len) {
+    o.t += distStep / len;
+    if (o.t < 1) return;
+    o.t = 0;
+    o.laneShift *= 0.3;
+    const b = o.p.q[o.n];
+    const at = o.n;
+    const dir = o.n - o.i;
+    const opts = (nodes[`${b.x},${b.y}`] || []).filter(([np, ni]) => {
+      if (np === o.p) return false;
+      // Respect one-way paths: only enter if not at the end of a oneway segment
+      if (np.oneway && ni >= np.q.length - 1) return false;
+      return true;
+    });
+    if (opts.length && (Math.random() < 0.32 || !o.p.q[at + dir])) {
+      const [p, i] = opts[(Math.random() * opts.length) | 0];
+      o.p = p;
+      o.i = i;
+      if (p.oneway) {
+        o.n = p.q[i + 1] ? i + 1 : i - 1;
+      } else {
+        o.n = !p.q[i + 1] ? i - 1 : !p.q[i - 1] || Math.random() < 0.5 ? i + 1 : i - 1;
+      }
+    } else if (o.p.q[at + dir]) {
+      o.i = at;
+      o.n = at + dir;
+    } else if (!o.p.oneway && o.p.q[at - dir]) {
+      o.i = at;
+      o.n = at - dir;
+    } else {
+      // Respawn at start of a road near end
+      o.i = 0;
+      o.n = Math.min(1, o.p.q.length - 1);
+    }
+  }
+
+  function update(dt, playerPos, hornActive = false, nowMs = performance.now()) {
+    const activeCount = DENSITY_PRESETS[densityMode];
+    const blink = Math.floor(nowMs / 220) % 2 === 0;
+    spatialGrid.clear();
+    visibleCount = 0;
+    emergencyNearby = false;
+
+    for (let idx = 0; idx < traffic.length; idx++) {
+      const o = traffic[idx];
+      if (idx >= activeCount) {
+        o.m.visible = false;
+        continue;
+      }
+
+      const a = o.p.q[o.i];
+      const b = o.p.q[o.n];
+      const len = a.distanceTo(b) || 0.1;
+      const dx = (b.x - a.x) / len;
+      const dz = (b.y - a.y) / len;
+
+      const baseOffset = o.p.w * o.spec.laneBias + o.laneShift;
+      const x = a.x + (b.x - a.x) * o.t + dz * baseOffset;
+      const z = a.y + (b.y - a.y) * o.t - dx * baseOffset;
+
+      o.x = x;
+      o.z = z;
+      o.dx = dx;
+      o.dz = dz;
+      o.segLen = len;
+
+      const distSq = (x - playerPos.x) ** 2 + (z - playerPos.z) ** 2;
+      o.distSq = distSq;
+
+      // Player-centric respawn if vehicle drifted > 750m away
+      if (distSq > 750 * 750) {
+        const sp = spawnOn(idx < 120 ? pool : paths, playerPos);
+        o.p = sp.p;
+        o.i = sp.i;
+        o.n = sp.n;
+        o.t = sp.t;
+        o.m.visible = false;
+        continue;
+      }
+
+      o.m.visible = true;
+      visibleCount++;
+
+      if (o.spec.isEmergency) {
+        updateEmergencyLights(o.m, blink);
+        if (distSq < 55 * 55) emergencyNearby = true;
+      }
+
+      if (distSq < 280 * 280) {
+        const key = `${Math.floor(x / GRID_CELL)},${Math.floor(z / GRID_CELL)}`;
+        if (!spatialGrid.has(key)) spatialGrid.set(key, []);
+        spatialGrid.get(key).push(o);
+      }
+    }
+
+    for (let idx = 0; idx < activeCount; idx++) {
+      const o = traffic[idx];
+      if (!o.m.visible) continue;
+
+      if (o.distSq >= 280 * 280) {
+        o.m.position.set(o.x, 0, o.z);
+        o.m.rotation.y = Math.atan2(o.dx, o.dz);
+        advanceAlongGraph(o, o.targetSpeed * 0.85 * dt, o.segLen);
+        continue;
+      }
+
+      let desiredSpeed = o.targetSpeed;
+      let wantOvertake = false;
+      let yieldForEmergency = false;
+
+      if (signals && !o.spec.isEmergency) {
+        const distToNode = (1 - o.t) * o.segLen;
+        if (distToNode > 9.5 && distToNode < 26) {
+          const b = o.p.q[o.n];
+          const sig = signals.getSignalForApproach(`${b.x},${b.y}`, o.dx, o.dz);
+          if (sig === 'red' || sig === 'yellow') {
+            if (distToNode < 14) desiredSpeed = 0;
+            else desiredSpeed = Math.min(desiredSpeed, (distToNode - 12) * 0.9);
+          }
+        }
+      }
+
+      const px = playerPos.x - o.x;
+      const pz = playerPos.z - o.z;
+      const pFwd = px * o.dx + pz * o.dz;
+      const pLat = Math.abs(px * o.dz - pz * o.dx);
+      const minPlayerGap = o.spec.length * 0.5 + 4.5;
+      if (pFwd > 0 && pFwd < minPlayerGap + 9 && pLat < o.spec.width * 0.5 + 1.4) {
+        desiredSpeed = pFwd < minPlayerGap ? 0 : Math.min(desiredSpeed, 4.0);
+      }
+
+      if (hornActive && o.distSq < 32 * 32 && o.p.w >= 10) {
+        o.laneShift = Math.min(1.6, o.laneShift + 1.8 * dt);
+      } else {
+        o.laneShift *= Math.exp(-0.8 * dt);
+      }
+
+      const gx = Math.floor(o.x / GRID_CELL);
+      const gz = Math.floor(o.z / GRID_CELL);
+      for (let ix = -1; ix <= 1; ix++) {
+        for (let iz = -1; iz <= 1; iz++) {
+          const cell = spatialGrid.get(`${gx + ix},${gz + iz}`);
+          if (!cell) continue;
+          for (const other of cell) {
+            if (other === o) continue;
+            if (other.dx * o.dx + other.dz * o.dz < 0.65) continue;
+            const vx = other.x - o.x;
+            const vz = other.z - o.z;
+            const fwd = vx * o.dx + vz * o.dz;
+
+            // Yield if an emergency vehicle is approaching from behind
+            if (other.spec.isEmergency && fwd < 0 && fwd > -28 && Math.abs(vx * o.dz - vz * o.dx) < 3.0) {
+              yieldForEmergency = true;
+            }
+
+            if (fwd <= 0) continue;
+            const lat = Math.abs(vx * o.dz - vz * o.dx);
+            const latThresh = (o.spec.width + other.spec.width) * 0.5 + 0.5;
+            if (lat > latThresh) continue;
+
+            const safeGap = (o.spec.length + other.spec.length) * 0.5 + 3.2;
+            if (fwd < safeGap) {
+              desiredSpeed = 0;
+              if (o.spec.canOvertake && o.p.w >= 14 && other.speed < o.targetSpeed * 0.75) {
+                wantOvertake = true;
+              }
+            } else if (fwd < safeGap + 10) {
+              desiredSpeed = Math.min(desiredSpeed, other.speed * 0.95);
+            }
+          }
+        }
+      }
+
+      if (yieldForEmergency && o.p.w >= 10) {
+        o.laneShift = Math.min(1.8, o.laneShift + 2.5 * dt);
+      } else if (wantOvertake) {
+        o.laneShift = Math.max(-2.2, o.laneShift - 2.0 * dt);
+      }
+
+      if (o.speed < desiredSpeed) {
+        o.speed = Math.min(desiredSpeed, o.speed + o.spec.accel * dt);
+      } else {
+        o.speed = Math.max(desiredSpeed, o.speed - o.spec.decel * dt);
+      }
+
+      const nextStep = o.speed * dt;
+      if (!solid || !solid(o.x + o.dx * 0.5, o.z + o.dz * 0.5)) {
+        o.m.position.set(o.x, 0, o.z);
+        o.m.rotation.y = Math.atan2(o.dx, o.dz);
+      }
+      advanceAlongGraph(o, nextStep, o.segLen);
+    }
+  }
+
+  return {
+    list: traffic,
+    setDensity,
+    getDensity: () => densityMode,
+    setNightMode: (isNight) => setTrafficNightLights(isNight),
+    getStats: () => ({ activeCount: DENSITY_PRESETS[densityMode], visibleCount, emergencyNearby }),
+    update,
+  };
+}

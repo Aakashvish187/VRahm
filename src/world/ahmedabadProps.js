@@ -1,0 +1,146 @@
+import * as THREE from 'three';
+
+function makeGujaratiSignTexture(line1, line2, bgColor = '#1f4d3a') {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, 256, 128);
+  ctx.strokeStyle = '#f5f1e8';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(6, 6, 244, 116);
+  ctx.fillStyle = '#f5f1e8';
+  ctx.font = '700 26px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(line1, 128, 52);
+  ctx.fillStyle = '#c9a24d';
+  ctx.font = '600 18px system-ui, sans-serif';
+  ctx.fillText(line2, 128, 90);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+const DECORATIVE_SIGNS = [
+  ['બોડકદેવ • અમદાવાદ', 'BODAKDEV (DECORATIVE)'],
+  ['એસ.જી. હાઈવે', 'SG HIGHWAY (DECORATIVE)'],
+  ['ઈસ્કોન ક્રોસ રોડ', 'ISKCON CROSS ROADS'],
+  ['થલતેજ રોડ', 'THALTEJ ROAD'],
+];
+
+/**
+ * Places recognizable Ahmedabad urban details along major roads:
+ * - AMTS/BRTS-inspired bus stops
+ * - Auto-rickshaw stands
+ * - Decorative Gujarati street signboards
+ */
+export function createAhmedabadProps(scene, paths, solid) {
+  const major = paths.filter((p) => p.w >= 14 && p.q.length >= 2);
+  const shelterRoofMat = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.6 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.5, metalness: 0.6 });
+  const benchMat = new THREE.MeshStandardMaterial({ color: 0xd8d3c5, roughness: 0.8 });
+  const autoStandMat = new THREE.MeshStandardMaterial({ color: 0x246a35, roughness: 0.7 });
+  const autoRoofMat = new THREE.MeshStandardMaterial({ color: 0xf2c21a, roughness: 0.6 });
+
+  const signMats = DECORATIVE_SIGNS.map(
+    ([l1, l2]) =>
+      new THREE.MeshBasicMaterial({
+        map: makeGujaratiSignTexture(l1, l2),
+        side: THREE.DoubleSide,
+      })
+  );
+
+  let busStops = 0;
+  let autoStands = 0;
+  let signs = 0;
+
+  for (let idx = 0; idx < major.length; idx++) {
+    const p = major[idx];
+    const a = p.q[0];
+    const b = p.q[1];
+    const len = a.distanceTo(b) || 1;
+    if (len < 30) continue;
+    const dx = (b.x - a.x) / len;
+    const dz = (b.y - a.y) / len;
+    const ang = Math.atan2(dx, dz);
+
+    const sx = a.x + dx * 16 + dz * (p.w / 2 + 2.2);
+    const sz = a.y + dz * 16 - dx * (p.w / 2 + 2.2);
+    if (solid && solid(sx, sz)) continue;
+
+    if (idx % 3 === 0 && busStops < 14) {
+      busStops++;
+      const g = new THREE.Group();
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.14, 4.4), shelterRoofMat);
+      roof.position.y = 2.55;
+      const p1 = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.5, 6), poleMat);
+      p1.position.set(-0.5, 1.25, 1.8);
+      const p2 = p1.clone();
+      p2.position.set(-0.5, 1.25, -1.8);
+      const bench = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 2.8), benchMat);
+      bench.position.set(-0.2, 0.25, 0);
+      g.add(roof, p1, p2, bench);
+      g.position.set(sx, 0, sz);
+      g.rotation.y = ang;
+      scene.add(g);
+    } else if (idx % 3 === 1 && autoStands < 12) {
+      autoStands++;
+      const g = new THREE.Group();
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.6, 6), autoStandMat);
+      post.position.y = 1.3;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.45, 0.15), autoRoofMat);
+      cap.position.y = 2.6;
+      g.add(post, cap);
+      g.position.set(sx, 0, sz);
+      g.rotation.y = ang;
+      scene.add(g);
+    } else if (signs < 16) {
+      const g = new THREE.Group();
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 3.2, 6), poleMat);
+      post.position.y = 1.6;
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), signMats[signs % signMats.length]);
+      board.position.y = 3.2;
+      g.add(post, board);
+      g.position.set(sx, 0, sz);
+      g.rotation.y = ang;
+      scene.add(g);
+      signs++;
+    }
+  }
+
+  // Instanced Zebra Crossings along major road approaches (single draw call)
+  const zebraMat = new THREE.MeshBasicMaterial({ color: 0xf4f1e8 });
+  const stripeGeo = new THREE.PlaneGeometry(0.65, 2.8);
+  stripeGeo.rotateX(-Math.PI / 2);
+  const zebraSpots = [];
+  for (let i = 0; i < major.length && zebraSpots.length < 18 * 6; i += 2) {
+    const p = major[i];
+    const a = p.q[0];
+    const b = p.q[1];
+    const len = a.distanceTo(b) || 1;
+    if (len < 28) continue;
+    const dx = (b.x - a.x) / len;
+    const dz = (b.y - a.y) / len;
+    const ang = Math.atan2(dx, dz);
+    const cx = a.x + dx * 10;
+    const cz = a.y + dz * 10;
+    for (let s = -2.5; s <= 2.5; s += 1.25) {
+      zebraSpots.push({ x: cx + dz * s, z: cz - dx * s, ang });
+    }
+  }
+  if (zebraSpots.length) {
+    const zebraMesh = new THREE.InstancedMesh(stripeGeo, zebraMat, zebraSpots.length);
+    const dummy = new THREE.Object3D();
+    zebraSpots.forEach((sp, i) => {
+      dummy.position.set(sp.x, 0.055, sp.z);
+      dummy.rotation.set(0, sp.ang, 0);
+      dummy.updateMatrix();
+      zebraMesh.setMatrixAt(i, dummy.matrix);
+    });
+    zebraMesh.instanceMatrix.needsUpdate = true;
+    scene.add(zebraMesh);
+  }
+
+  return { busStops, autoStands, signs, zebraCrossings: Math.floor(zebraSpots.length / 5) };
+}
