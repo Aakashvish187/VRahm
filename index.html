@@ -94,8 +94,9 @@
   <div id="hud-panel" class="panel" hidden>
     <div class="hud-header">
       <span class="brand-dot"></span>
-      <b id="hud-title">Virtual Ahmedabad</b>
+      <b id="hud-title">VRAHM</b>
       <span class="hud-tag">Bodakdev</span>
+      <button id="btn-mobile-hud-toggle" class="secondary mobile-only-btn" style="margin-left:4px;padding:3px 8px;font-size:11px" aria-label="Open Mobile Menu">Menu</button>
     </div>
     <div id="hud-stats" class="hud-stats"></div>
     <div id="hud-coords" class="hud-coords">23.03870° N, 72.51160° E</div>
@@ -104,9 +105,8 @@
       <button id="btn-clear-route" class="mini-btn" aria-label="Clear Route">✕</button>
     </div>
     <div class="hud-actions">
-      <button id="btn-properties">Properties</button>
-      <button id="btn-search" class="secondary">Search</button>
-      <button id="btn-mobile-hud-toggle" class="secondary mobile-only-btn" aria-label="Toggle Controls">Menu ▾</button>
+      <button id="btn-properties" class="hud-secondary">Properties</button>
+      <button id="btn-search" class="secondary hud-secondary">Search</button>
       <button id="btn-radio" class="secondary hud-secondary">Radio</button>
       <button id="btn-map" class="secondary hud-secondary">Overview Map</button>
       <button id="btn-cam" class="secondary hud-secondary">Cam: <span id="hud-cam-label">Chase</span></button>
@@ -445,6 +445,31 @@
       <div class="bar-row">
         <span>FUEL</span>
         <div class="bar-track"><div id="hud-fuel-fill" class="bar-fill fuel"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Slide-Up Menu Bottom Sheet -->
+  <div id="mobile-menu-sheet" class="modal-backdrop mobile-sheet-backdrop" hidden>
+    <div class="modal-card mobile-sheet">
+      <div class="geo-drawer-head">
+        <div>
+          <div class="brand-badge">VRAHM MENU</div>
+          <h3 style="margin:4px 0 0">Explore &amp; Controls</h3>
+        </div>
+        <button id="btn-close-mobile-menu" class="mini-btn" aria-label="Close Menu">✕</button>
+      </div>
+      <div class="mobile-sheet-grid">
+        <button id="mob-act-props">Properties</button>
+        <button id="mob-act-search" class="secondary">Search &amp; Route</button>
+        <button id="mob-act-garage" class="secondary">Vehicle Garage</button>
+        <button id="mob-act-radio" class="secondary">Radio &amp; Music</button>
+        <button id="mob-act-map" class="secondary">Overview Map</button>
+        <button id="mob-act-sky" class="secondary">Sky / Time</button>
+        <button id="mob-act-account" class="secondary">My Account</button>
+        <button id="mob-act-settings" class="secondary">Settings</button>
+        <button id="mob-act-drift" class="secondary">Toggle Drift</button>
+        <button id="mob-act-pause" class="secondary">Pause Game</button>
       </div>
     </div>
   </div>

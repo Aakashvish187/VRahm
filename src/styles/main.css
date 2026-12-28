@@ -1309,57 +1309,123 @@ button.secondary:hover {
     min-height: 34px;
   }
 
-  /* Compact top-left bar; secondary tools collapsed until Menu tapped */
-  #hud-top-left {
+  /* Compact top-left bar; all secondary controls live in #mobile-menu-sheet */
+  #hud-panel {
     top: calc(8px + env(safe-area-inset-top, 0px));
     left: calc(8px + env(safe-area-inset-left, 0px));
-    max-width: calc(100vw - 150px);
-    padding: 6px 8px;
+    max-width: calc(100vw - 160px);
+    padding: 5px 8px;
   }
 
-  #hud-top-left .hud-stats,
-  #hud-top-left .hud-coords,
-  #hud-top-left .hud-secondary,
-  #hud-top-left #music-player-bar {
-    display: none;
+  #hud-panel .hud-header {
+    margin-bottom: 0;
+    gap: 5px;
   }
 
-  #hud-top-left.mobile-hud-open {
-    max-width: calc(100vw - 16px);
-    z-index: 30;
+  #hud-panel #hud-title {
+    font-size: 12px;
   }
 
-  #hud-top-left.mobile-hud-open .hud-stats,
-  #hud-top-left.mobile-hud-open .hud-coords,
-  #hud-top-left.mobile-hud-open .hud-secondary,
-  #hud-top-left.mobile-hud-open #music-player-bar {
-    display: flex;
-    flex-wrap: wrap;
+  #hud-panel .hud-tag {
+    font-size: 10px;
+    padding: 1px 5px;
   }
 
-  #hud-top-left.mobile-hud-open .hud-coords {
-    display: block;
+  #hud-panel .hud-stats,
+  #hud-panel .hud-coords,
+  #hud-panel .hud-actions,
+  #hud-panel #music-player-bar {
+    display: none !important;
   }
 
-  /* Compact floating GPS map that expands on tap */
+  /* Compact top-center mobile speedometer (never overlaps bottom pedals) */
+  #dashboard-hud {
+    top: calc(48px + env(safe-area-inset-top, 0px));
+    bottom: auto !important;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 4px 10px;
+    gap: 8px;
+    border-radius: 999px;
+  }
+
+  #dashboard-hud .dash-speed {
+    font-size: 20px;
+  }
+
+  #dashboard-hud .dash-gear {
+    font-size: 15px;
+  }
+
+  #dashboard-hud .dash-bars {
+    width: 64px;
+  }
+
+  /* Compact collapsed GPS bar on mobile; expands on tap without blocking pedals */
   #minimap-panel {
     top: calc(8px + env(safe-area-inset-top, 0px));
     right: calc(8px + env(safe-area-inset-right, 0px));
-    width: 130px;
-    padding: 6px;
+    width: 142px;
+    padding: 5px 7px;
+  }
+
+  #minimap-panel .minimap-header {
+    font-size: 10px;
+    margin-bottom: 0;
   }
 
   #minimap-panel .gps-map-box {
-    height: 74px;
+    display: none;
+    height: 190px;
+    margin-top: 6px;
   }
 
   #minimap-panel.map-expanded {
     width: calc(100vw - 16px);
-    z-index: 32;
+    z-index: 34;
   }
 
   #minimap-panel.map-expanded .gps-map-box {
-    height: 220px;
+    display: block;
+  }
+
+  /* Mobile Slide-Up Menu Sheet */
+  .mobile-sheet-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .mobile-sheet {
+    border-radius: 18px 18px 0 0;
+    padding: 14px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+    max-height: 75dvh;
+    overflow-y: auto;
+  }
+
+  .mobile-sheet-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .mobile-sheet-grid button {
+    min-height: 48px;
+    font-size: 13px;
+  }
+
+  /* Mobile Touch Driving Controls — clean 2-side layout, zero overlap */
+  .touch-aux {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 56vw;
+    gap: 5px;
+  }
+
+  .touch-aux [data-k="clutch"],
+  .touch-aux [data-k="horn"],
+  .touch-aux #touch-drift-btn {
+    display: none;
   }
 
   /* Mobile Welcome / Home Screen */

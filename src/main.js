@@ -749,11 +749,27 @@ async function init() {
     $('btn-properties').onclick = () => propUI.openDiscovery();
 
     const mobHudBtn = $('btn-mobile-hud-toggle');
-    if (mobHudBtn) {
+    const mobSheet = $('mobile-menu-sheet');
+    if (mobHudBtn && mobSheet) {
       mobHudBtn.onclick = () => {
-        const open = $('hud-top-left').classList.toggle('mobile-hud-open');
-        mobHudBtn.textContent = open ? 'Menu ▴' : 'Menu ▾';
+        mobSheet.hidden = false;
       };
+      $('btn-close-mobile-menu').onclick = () => {
+        mobSheet.hidden = true;
+      };
+      mobSheet.onclick = (e) => {
+        if (e.target === mobSheet) mobSheet.hidden = true;
+      };
+      $('mob-act-props').onclick = () => { mobSheet.hidden = true; propUI.openDiscovery(); };
+      $('mob-act-search').onclick = () => { mobSheet.hidden = true; $('btn-search').click(); };
+      $('mob-act-garage').onclick = () => { mobSheet.hidden = true; $('home-garage').click(); };
+      $('mob-act-radio').onclick = () => { mobSheet.hidden = true; $('btn-radio').click(); };
+      $('mob-act-map').onclick = () => { mobSheet.hidden = true; $('btn-map').click(); };
+      $('mob-act-sky').onclick = () => { mobSheet.hidden = true; $('btn-sky').click(); };
+      $('mob-act-account').onclick = () => { mobSheet.hidden = true; customerUI.open('account'); };
+      $('mob-act-settings').onclick = () => { mobSheet.hidden = true; $('home-settings').click(); };
+      $('mob-act-drift').onclick = () => { mobSheet.hidden = true; $('btn-drift').click(); };
+      $('mob-act-pause').onclick = () => { mobSheet.hidden = true; togglePause(true); };
     }
     const gpsToggleBtn = $('btn-toggle-gps');
     if (gpsToggleBtn) {
