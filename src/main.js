@@ -183,7 +183,6 @@ async function init() {
         wetReflectorActive: wetRoadReflections.isActive(),
       }),
     };
-    syncEffectsQuality();
 
     loadingBar.style.width = '80%';
     loadingStatus.textContent = 'Initializing vehicles, missions & property discovery...';
@@ -195,6 +194,7 @@ async function init() {
       pData.selectedVehicle,
       pData.selectedColor
     );
+    syncEffectsQuality();
     const avatar = createPlayerAvatar(cityScene, player);
     const charUI = createCharacterSelectUI({
       onSelectCharacter: (charId) => avatar.applyCharacter(charId),
