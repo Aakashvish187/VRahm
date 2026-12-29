@@ -3,7 +3,7 @@ import * as THREE from 'three';
 export const CAMERA_MODES = [
   { id: 'chase', label: 'Chase' },
   { id: 'close', label: 'Close' },
-  { id: 'dashboard', label: 'Dashboard' },
+  { id: 'dashboard', label: 'Cockpit' },
 ];
 
 /**

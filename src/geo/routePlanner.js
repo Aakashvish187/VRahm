@@ -4,6 +4,7 @@ import {
   latLngToLocal,
   isWithinPlayableBounds,
 } from './coords.js';
+import { createWorldDirectionArrows } from './worldDirectionArrows.js';
 
 const AHMEDABAD_LOCALITIES = [
   { name: 'Bodakdev', subtitle: 'Playable Core • Ahmedabad', lat: 23.0387, lng: 72.5116 },
@@ -21,7 +22,7 @@ const AHMEDABAD_LOCALITIES = [
  * Computes real-world road-aligned routes along the OSM paths/nodes graph
  * and renders a 3D navigation path + destination beacon.
  */
-export function createRoutePlanner(scene, paths, nodes, poiData = []) {
+export function createRoutePlanner(scene, paths, nodes, poiData = [], flyover = null) {
   const places = [
     ...AHMEDABAD_LOCALITIES.map((l) => {
       const local = latLngToLocal(l.lat, l.lng);
@@ -161,9 +162,49 @@ export function createRoutePlanner(scene, paths, nodes, poiData = []) {
     return runDijkstra(startKey, endKey, adjUndirected);
   }
 
-  // Visual 3D route line & destination beacon
-  const routeMat = new THREE.LineBasicMaterial({ color: 0xc9a24d, linewidth: 2 });
-  let routeLine = null;
+  // Visual 3D glowing cyan GPS road ribbon & floating GTA direction arrows
+  const ribbonMat = new THREE.MeshBasicMaterial({
+    color: 0x00d8ff,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  let routeRibbon = null;
+  let lastTrimIdx = -1;
+  const worldArrows = createWorldDirectionArrows(scene, flyover);
+
+  function buildRouteRibbon(pts) {
+    if (routeRibbon) {
+      scene.remove(routeRibbon);
+      routeRibbon.geometry.dispose();
+      routeRibbon = null;
+    }
+    if (!pts || pts.length < 2) return;
+    const halfW = 1.25;
+    const pos = [];
+    const idx = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const a = pts[Math.max(0, i - 1)];
+      const b = pts[Math.min(pts.length - 1, i + 1)];
+      const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const nx = -(b.z - a.z) / len;
+      const nz = (b.x - a.x) / len;
+      const y = ((flyover?.surfaceAt?.(p.x, p.z)) || 0) + 0.24;
+      pos.push(p.x + nx * halfW, y, p.z + nz * halfW);
+      pos.push(p.x - nx * halfW, y, p.z - nz * halfW);
+      if (i < pts.length - 1) {
+        const k = i * 2;
+        idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    routeRibbon = new THREE.Mesh(geo, ribbonMat);
+    scene.add(routeRibbon);
+  }
   const beaconGroup = new THREE.Group();
   const beaconRing = new THREE.Mesh(
     new THREE.RingGeometry(2.5, 4.0, 24),
@@ -209,9 +250,9 @@ export function createRoutePlanner(scene, paths, nodes, poiData = []) {
       };
     }
 
-    const geo = new THREE.BufferGeometry().setFromPoints(activePoints);
-    routeLine = new THREE.Line(geo, routeMat);
-    scene.add(routeLine);
+    lastTrimIdx = 0;
+    buildRouteRibbon(activePoints);
+    worldArrows.update(activePoints, 0, 0);
 
     const endPt = activePoints[activePoints.length - 1];
     beaconGroup.position.set(endPt.x, 0, endPt.z);
@@ -233,11 +274,13 @@ export function createRoutePlanner(scene, paths, nodes, poiData = []) {
   }
 
   function clearRoute() {
-    if (routeLine) {
-      scene.remove(routeLine);
-      routeLine.geometry.dispose();
-      routeLine = null;
+    if (routeRibbon) {
+      scene.remove(routeRibbon);
+      routeRibbon.geometry.dispose();
+      routeRibbon = null;
     }
+    lastTrimIdx = -1;
+    worldArrows.update([], 0, 0);
     beaconGroup.visible = false;
     activeDestination = null;
     activePoints = [];
@@ -288,6 +331,13 @@ export function createRoutePlanner(scene, paths, nodes, poiData = []) {
       else if (diff < -0.38) nextTurn = nextRoad ? `Turn RIGHT onto ${nextRoad}` : 'Turn RIGHT';
     }
 
+    // Trim completed route segments behind the player & update 3D arrows
+    if (closestIdx > lastTrimIdx && closestIdx < activePoints.length - 1) {
+      lastTrimIdx = closestIdx;
+      buildRouteRibbon(activePoints.slice(closestIdx));
+    }
+    worldArrows.update(activePoints, closestIdx, performance.now() * 0.001);
+
     return {
       name: activeDestination.name,
       distanceMeters: Math.round(dist),
@@ -297,6 +347,9 @@ export function createRoutePlanner(scene, paths, nodes, poiData = []) {
       currentRoad,
       distToTurn,
       offRoute,
+      closestIdx,
+      activePoints,
+      destPos: endPt,
     };
   }
 

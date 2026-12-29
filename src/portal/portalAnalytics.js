@@ -120,6 +120,8 @@ export function createPortalAnalytics(portalStore) {
 
     const conversionRate = impressions > 0 ? Number(((enquiriesCount / impressions) * 100).toFixed(1)) : 0;
 
+    const conversions = leads.filter((l) => l.status === 'converted').length;
+
     const funnel = [
       { stage: 'Property Impression', count: impressions },
       { stage: 'Details Opened', count: detailViews },
@@ -128,6 +130,7 @@ export function createPortalAnalytics(portalStore) {
       { stage: 'Virtual Property Tour', count: toursStarted },
       { stage: 'Customer Enquiry', count: enquiriesCount },
       { stage: 'Site Visit Requested', count: visitsCount },
+      { stage: 'Conversion', count: conversions },
     ].map((step, i, arr) => ({
       ...step,
       pctFromTop: impressions > 0 ? Number(((step.count / impressions) * 100).toFixed(1)) : 0,
@@ -187,14 +190,63 @@ export function createPortalAnalytics(portalStore) {
     };
   }
 
+  function getProjectAnalytics(propertyId, opts = {}) {
+    const props = getScopedProperties();
+    const proj = props.find((p) => p.id === propertyId);
+    if (!proj) return null;
+    const events = getScopedEvents(opts).filter((e) => e.propertyId === propertyId);
+    const pc = (t) => events.filter((e) => e.eventType === t).length;
+    const uniqueSessions = new Set(events.map((e) => e.sessionId).filter(Boolean)).size;
+    const leads = listLeads({ propertyId });
+    const visits = listSiteVisits().filter((v) => v.propertyId === propertyId);
+    return {
+      propertyId,
+      projectName: proj.projectName,
+      locality: proj.locality,
+      uniqueSessions,
+      totalViews: pc('property_details_viewed') + pc('property_impression'),
+      galleryViews: pc('property_gallery_viewed'),
+      navStarts: pc('navigation_started'),
+      arrivals: pc('navigation_arrived'),
+      virtualTours: pc('virtual_tour_started'),
+      websiteClicks: pc('builder_website_clicked'),
+      enquiries: leads.length,
+      siteVisits: visits.length,
+      conversions: leads.filter((l) => l.status === 'converted').length,
+    };
+  }
+
+  function getLeadPipeline({ propertyId = 'all', range = 'all', customStart = null, customEnd = null } = {}) {
+    let leads = listLeads({ propertyId });
+    if (range !== 'all') leads = filterByDateRange(leads, range, customStart, customEnd);
+    const s = requireSession();
+    const leadIds = new Set(leads.map((l) => l.id));
+    const followups = s ? readJson(KEYS.FOLLOWUPS, []).filter((f) => leadIds.has(f.leadId)) : [];
+    const fuLeadSet = new Set(followups.map((f) => f.leadId));
+    return {
+      totalLeads: leads.length,
+      newEnquiries: leads.filter((l) => l.status === 'new').length,
+      followupsPending: leads.filter(
+        (l) => fuLeadSet.has(l.id) || l.status === 'contacted' || l.status === 'interested'
+      ).length,
+      siteVisitsScheduled: leads.filter((l) => l.status === 'site_visit_scheduled').length,
+      convertedLeads: leads.filter((l) => l.status === 'converted').length,
+      upcomingFollowups: followups.slice(0, 6).map((f) => ({
+        ...f,
+        customerName: leads.find((l) => l.id === f.leadId)?.customerName || 'Customer',
+      })),
+    };
+  }
+
   // Lead Management CRM (Strictly scoped to authorized builder)
-  function listLeads({ search = '', status = 'all', sort = 'newest' } = {}) {
+  function listLeads({ search = '', status = 'all', propertyId = 'all', sort = 'newest' } = {}) {
     const s = requireSession();
     if (!s) return [];
     const propIds = new Set(getScopedProperties().map((p) => p.id));
     let leads = readJson(KEYS.LEADS, []).filter(
       (l) => isOwnerOrAdmin(l.builderId, s) || propIds.has(l.propertyId)
     );
+    if (propertyId !== 'all') leads = leads.filter((l) => l.propertyId === propertyId);
     if (status !== 'all') leads = leads.filter((l) => l.status === status);
     const q = search.trim().toLowerCase();
     if (q) {
@@ -223,6 +275,21 @@ export function createPortalAnalytics(portalStore) {
       return { ok: false, message: 'Unauthorized: Lead belongs to another builder.' };
     }
     all[idx].status = nextStatus;
+    all[idx].updatedAt = new Date().toISOString();
+    writeJson(KEYS.LEADS, all);
+    return { ok: true, lead: all[idx] };
+  }
+
+  function assignLeadRep(leadId, repName) {
+    const s = requireSession();
+    if (!s) return { ok: false, message: 'Authentication required.' };
+    const all = readJson(KEYS.LEADS, []);
+    const idx = all.findIndex((l) => l.id === leadId);
+    if (idx === -1) return { ok: false, message: 'Lead not found.' };
+    if (!isOwnerOrAdmin(all[idx].builderId, s)) {
+      return { ok: false, message: 'Unauthorized: Lead belongs to another builder.' };
+    }
+    all[idx].assignedRepresentative = String(repName || '').trim();
     all[idx].updatedAt = new Date().toISOString();
     writeJson(KEYS.LEADS, all);
     return { ok: true, lead: all[idx] };
@@ -329,6 +396,17 @@ export function createPortalAnalytics(portalStore) {
         ),
       };
     }
+    if (kind === 'enquiries') {
+      const enqs = portalStore.listEnquiries();
+      return {
+        ok: true,
+        filename: 'vrahm-enquiries.csv',
+        csv: toCsv(
+          ['Enquiry ID', 'Project', 'Customer', 'Phone', 'Email', 'Type', 'Message', 'Created At'],
+          enqs.map((e) => [e.id, e.projectName, e.customerName, e.customerPhone, e.customerEmail, e.enquiryType, e.message, e.createdAt])
+        ),
+      };
+    }
     if (kind === 'visits') {
       const visits = listSiteVisits();
       return {
@@ -345,8 +423,11 @@ export function createPortalAnalytics(portalStore) {
 
   return {
     getDashboardMetrics,
+    getProjectAnalytics,
+    getLeadPipeline,
     listLeads,
     updateLeadStatus,
+    assignLeadRep,
     addLeadNote,
     addLeadFollowup,
     getLeadDetail,

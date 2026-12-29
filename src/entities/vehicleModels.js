@@ -204,9 +204,10 @@ export function createHatchbackModel(paintColor = 0xc92a35) {
   headlightBeam.target = headlightTarget;
   bodyGroup.add(headlightBeam);
 
-  // Interior Dashboard & Steering Wheel (Right-hand drive for India!)
+  // Interior Dashboard, Rear-View Mirror & Steering Wheel (Right-hand drive for India!)
   addPart(new THREE.BoxGeometry(1.36, 0.24, 0.42), trimMat, 0, 0.86, 0.42, 0, 0, 0, false);
   addPart(new THREE.BoxGeometry(0.28, 0.14, 0.08), chromeMat, -0.34, 0.98, 0.36, 0, 0, 0, false); // instrument cluster hood
+  addPart(new THREE.BoxGeometry(0.22, 0.06, 0.03), chromeMat, 0, 1.37, 0.32, 0, 0, 0, false); // interior rear-view mirror
 
   const steeringWheel = new THREE.Group();
   steeringWheel.position.set(-0.34, 0.96, 0.18);
@@ -326,15 +327,24 @@ export function createPlayerVehicleModel(profileId = 'hatchback', paintColor = 0
   if (profileId === 'sedan') {
     const m = createHatchbackModel(paintColor);
     m.bodyGroup.scale.set(1.0, 0.96, 1.14);
+    let sedanGlb = null;
+    const baseSetColor = m.setBodyColor;
+    m.setBodyColor = (hex) => {
+      baseSetColor?.(hex);
+      sedanGlb?.traverse((c) => {
+        if (c.isMesh && c.material?.name === 'Body') c.material.color.setHex(hex);
+      });
+    };
     loadGlbOnce('/models/vehicles/traffic/honda_city_2017.glb')
       .then((scene) => {
-        const glb = normalizeVehicleClone(scene, 4.5, true);
+        m.bodyGroup.scale.set(1, 1, 1);
         m.bodyGroup.children.forEach((c) => {
-          if (c.isMesh) c.visible = false;
+          c.visible = false;
         });
         m.frontSteerPivots.forEach((p) => (p.visible = false));
         m.wheels.forEach((w) => (w.visible = false));
-        m.bodyGroup.add(glb);
+        sedanGlb = normalizeVehicleClone(scene, 4.45, true, { paintColor });
+        m.bodyGroup.add(sedanGlb);
       })
       .catch(() => {});
     return m;
@@ -349,12 +359,13 @@ export function createPlayerVehicleModel(profileId = 'hatchback', paintColor = 0
     m.bodyGroup.scale.set(1.04, 0.88, 1.14);
     loadGlbOnce('/models/vehicles/sports/lamborghini_aventador_roadster__www.vecarz.com.glb')
       .then((scene) => {
-        const glb = normalizeVehicleClone(scene, 4.42, true);
+        m.bodyGroup.scale.set(1, 1, 1);
         m.bodyGroup.children.forEach((c) => {
-          if (c.isMesh) c.visible = false;
+          c.visible = false;
         });
         m.frontSteerPivots.forEach((p) => (p.visible = false));
         m.wheels.forEach((w) => (w.visible = false));
+        const glb = normalizeVehicleClone(scene, 4.42, true);
         m.bodyGroup.add(glb);
       })
       .catch(() => {});

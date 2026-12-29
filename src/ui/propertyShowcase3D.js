@@ -255,6 +255,14 @@ export function createPropertyShowcase3D({ propertyStore, onNavigateTo, onTourFl
 
   function openGallery(startIdx = 0) {
     if (!glItems.length) return;
+    if (activeProj) {
+      trackEvent({
+        eventType: 'property_gallery_viewed',
+        propertyId: activeProj.id,
+        builderId: activeProj.builderId,
+        locality: activeProj.locality,
+      });
+    }
     glIdx = Math.max(0, Math.min(glItems.length - 1, startIdx));
     glScale = 1;
     renderLightbox();
@@ -347,9 +355,10 @@ export function createPropertyShowcase3D({ propertyStore, onNavigateTo, onTourFl
       ? `<a class="btn-link" href="${proj.brochureUrl}" download="brochure.pdf">Download Brochure</a>`
       : '';
 
+    const hasInterior = Boolean(proj.interiorModelUrl);
     actionsEl.innerHTML = `
-      <button id="sc-act-route">Navigate Here</button>
-      <button id="sc-act-walkthrough" class="secondary">${proj.interiorModelUrl ? 'Enter 3D Interior' : 'Walkthrough (Sample Demo)'}</button>
+      <button id="sc-act-route">DRIVE TO PROPERTY</button>
+      ${hasInterior ? '<button id="sc-act-walkthrough" class="secondary">Enter 3D Interior</button>' : proj.isDemo ? '<button id="sc-act-walkthrough" class="secondary">Sample Demo Walkthrough</button>' : '<span style="font-size:11px;color:var(--ivory-muted);align-self:center">Interior 3D model not uploaded — view Photos &amp; Floor Plans below</span>'}
       <a class="btn-link" href="${osmUrl}" target="_blank" rel="noopener">OpenStreetMap</a>
       ${webBtn}
       ${brochureBtn}
@@ -366,11 +375,14 @@ export function createPropertyShowcase3D({ propertyStore, onNavigateTo, onTourFl
         trackEvent({ eventType: 'builder_website_clicked', propertyId: proj.id, builderId: proj.builderId, locality: proj.locality });
       };
     }
-    actionsEl.querySelector('#sc-act-walkthrough').onclick = () => {
-      const target = activeProj;
-      close();
-      onTourFlat?.(target);
-    };
+    const wtBtn = actionsEl.querySelector('#sc-act-walkthrough');
+    if (wtBtn) {
+      wtBtn.onclick = () => {
+        const target = activeProj;
+        close();
+        onTourFlat?.(target);
+      };
+    }
 
     formStatusEl.textContent = '';
     formEl.reset();

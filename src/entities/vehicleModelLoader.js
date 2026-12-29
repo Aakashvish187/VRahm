@@ -26,7 +26,7 @@ export function loadGlbOnce(url) {
  * Clones, orients (+Z forward), scales to targetLength, centers X/Z,
  * and grounds min.y = 0.
  */
-export function normalizeVehicleClone(sourceObj, targetLength, castShadow = true) {
+export function normalizeVehicleClone(sourceObj, targetLength, castShadow = true, opts = {}) {
   const obj = sourceObj.clone(true);
   obj.position.set(0, 0, 0);
   obj.rotation.set(0, 0, 0);
@@ -37,6 +37,20 @@ export function normalizeVehicleClone(sourceObj, targetLength, castShadow = true
   box1.getSize(size1);
   if (size1.x > size1.z) {
     obj.rotation.y = Math.PI / 2;
+  }
+
+  // Flip 180 deg if front headlights/marker are at -Z instead of +Z
+  if (opts.flip180) {
+    obj.rotation.y += Math.PI;
+  } else {
+    obj.updateMatrixWorld(true);
+    const frontNode = obj.getObjectByName('frontLampGlass') || obj.getObjectByName('frontLamp');
+    if (frontNode) {
+      const fBox = new THREE.Box3().setFromObject(frontNode);
+      const fCenter = new THREE.Vector3();
+      fBox.getCenter(fCenter);
+      if (fCenter.z < 0) obj.rotation.y += Math.PI;
+    }
   }
 
   const box2 = new THREE.Box3().setFromObject(obj);
@@ -54,6 +68,23 @@ export function normalizeVehicleClone(sourceObj, targetLength, castShadow = true
     if (child.isMesh) {
       child.castShadow = castShadow;
       child.receiveShadow = true;
+      if (child.material) {
+        child.material = child.material.clone();
+        const mName = child.material.name || '';
+        // Fix overly dark/mirror PBR materials when no IBL envMap is present
+        if (mName === 'Body') {
+          child.material.metalness = 0.25;
+          child.material.roughness = 0.32;
+          if (opts.paintColor != null) {
+            child.material.color.setHex(opts.paintColor);
+          } else {
+            child.material.color.setHex(0xd8dde4); // Metallic silver default
+          }
+        } else if (mName === 'Chrome') {
+          child.material.metalness = 0.45;
+          child.material.roughness = 0.35;
+        }
+      }
     }
   });
 

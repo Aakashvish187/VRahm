@@ -71,6 +71,26 @@ function addWheel(group, r, w, x, y, z) {
   group.add(mesh);
 }
 
+function addTyre(group, r, x, y, z) {
+  const key = `t_${r}`;
+  if (!geoCache.has(key)) {
+    const geo = new THREE.TorusGeometry(r - 0.06, 0.06, 6, 14);
+    geo.rotateY(Math.PI / 2);
+    geoCache.set(key, geo);
+  }
+  const tyre = new THREE.Mesh(geoCache.get(key), getMat(0x141517, { roughness: 0.9, metalness: 0 }));
+  tyre.position.set(x, y, z);
+  group.add(tyre);
+  addWheel(group, r * 0.42, 0.09, x, y, z);
+}
+
+function addHelmet(group, color, x, y, z) {
+  if (!geoCache.has('head')) geoCache.set('head', new THREE.SphereGeometry(0.17, 10, 8));
+  const head = new THREE.Mesh(geoCache.get('head'), getMat(color, { roughness: 0.35 }));
+  head.position.set(x, y, z);
+  group.add(head);
+}
+
 function addLights(group, halfW, frontZ, rearZ, y = 0.55) {
   for (const sx of [-halfW, halfW]) {
     const hl = new THREE.Mesh(getBoxGeo(0.22, 0.12, 0.08), trafficHeadlightMat);
@@ -156,22 +176,47 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
       g.userData.emergencyBars = [rBar, bBar];
     }
   } else if (type === 'motorcycle' || type === 'scooter') {
-    const isScoot = type === 'scooter';
-    addBox(g, isScoot ? 0.4 : 0.3, 0.46, 1.45, color, 0, 0.56, 0);
-    addBox(g, 0.52, 0.12, 0.12, 0x33383d, 0, 0.92, 0.48);
-    addBox(g, 0.42, 0.6, 0.36, isScoot ? 0x3f6e58 : 0x2a4d7a, 0, 1.2, -0.12);
-    addBox(g, 0.25, 0.25, 0.26, isScoot ? 0xeeeeee : 0x1c1e22, 0, 1.62, -0.08);
-    addWheel(g, isScoot ? 0.2 : 0.26, 0.12, 0, 0.24, 0.6);
-    addWheel(g, isScoot ? 0.2 : 0.26, 0.12, 0, 0.24, -0.6);
+    const scoot = type === 'scooter';
+    const r = scoot ? 0.24 : 0.31;
+    addTyre(g, r, 0, r, 0.64);
+    addTyre(g, r, 0, r, -0.64);
+    addBox(g, scoot ? 0.38 : 0.24, scoot ? 0.34 : 0.26, 0.85, color, 0, 0.55, -0.18); // body
+    addBox(g, 0.26, 0.09, 0.66, 0x111214, 0, 0.78, -0.28); // seat
+    addBox(g, scoot ? 0.4 : 0.22, scoot ? 0.62 : 0.3, 0.16, color, 0, scoot ? 0.66 : 0.76, 0.4);
+    addBox(g, 0.07, 0.62, 0.07, 0x9aa0a6, 0, 0.62, 0.55).rotation.x = -0.35; // fork
+    addBox(g, 0.66, 0.05, 0.05, 0x25282c, 0, 1.0, 0.43); // handlebar
+    const shirts = [0x2a4d7a, 0xc0392b, 0x2f7d55, 0xe0a030, 0xf1f1ee];
+    const riders = variantIdx % 3 === 0 ? [-0.1, -0.48] : [-0.2]; // some carry a pillion
+    riders.forEach((z, i) => {
+      const shirt = shirts[(variantIdx + i * 2) % shirts.length];
+      addBox(g, 0.4, 0.56, 0.26, shirt, 0, 1.14, z).rotation.x = 0.16;
+      for (const sx of [-0.16, 0.16]) {
+        addBox(g, 0.13, 0.14, 0.46, 0x2b3240, sx, 0.84, z + 0.2); // thigh
+        addBox(g, 0.12, 0.44, 0.13, 0x2b3240, sx, 0.6, z + 0.4); // shin
+        addBox(g, 0.09, 0.09, 0.5, shirt, sx * 1.7, 1.17, z + 0.24); // arm
+      }
+      addHelmet(g, i ? 0xeeeeee : 0x1c1e22, 0, 1.6, z + 0.06);
+    });
     addLights(g, 0, 0.74, -0.74, 0.72);
   } else if (type === 'auto') {
-    addBox(g, 1.3, 0.7, 2.35, color, 0, 0.58, 0);
-    addBox(g, 1.24, 0.68, 1.75, 0x1c2529, 0, 1.26, -0.15);
-    addBox(g, 1.36, 0.18, 2.1, 0xf2c21a, 0, 1.7, -0.1);
-    addWheel(g, 0.22, 0.16, 0, 0.22, 0.95);
-    addWheel(g, 0.22, 0.16, -0.65, 0.22, -0.85);
-    addWheel(g, 0.22, 0.16, 0.65, 0.22, -0.85);
-    addLights(g, 0.45, 1.2, -1.2, 0.58);
+    // Ahmedabad CNG rickshaw: green body, yellow hood, open sides
+    addBox(g, 1.32, 0.5, 1.5, color, 0, 0.6, -0.45); // rear tub
+    addBox(g, 0.62, 0.5, 0.75, color, 0, 0.62, 0.7); // nose
+    addBox(g, 1.36, 0.12, 2.2, 0xf2c21a, 0, 1.82, -0.1); // hood
+    addBox(g, 1.34, 0.8, 0.12, 0xf2c21a, 0, 1.36, -1.16); // back panel
+    addBox(g, 0.7, 0.2, 0.04, 0x1c2529, 0, 1.5, -1.23); // rear window
+    for (const sx of [-0.63, 0.63]) {
+      addBox(g, 0.06, 0.95, 0.06, 0x1b1e22, sx * 0.62, 1.32, 0.92);
+      addBox(g, 0.06, 0.95, 0.06, 0x1b1e22, sx, 1.32, 0.1);
+    }
+    addBox(g, 0.8, 0.5, 0.03, 0x8fb4c9, 0, 1.4, 0.94); // windshield
+    addBox(g, 0.42, 0.55, 0.26, 0xb9a47a, 0, 1.12, 0.3); // driver in khaki
+    addHelmet(g, 0x6b4a35, 0, 1.54, 0.32);
+    addBox(g, 1.16, 0.18, 0.5, 0x2a1d16, 0, 0.92, -0.7); // passenger seat
+    addTyre(g, 0.24, 0, 0.24, 0.98);
+    addTyre(g, 0.24, -0.66, 0.24, -0.8);
+    addTyre(g, 0.24, 0.66, 0.24, -0.8);
+    addLights(g, 0.2, 1.09, -1.23, 0.68);
   } else if (type === 'bus') {
     addBox(g, 2.42, 2.35, 9.1, color, 0, 1.55, 0);
     addBox(g, 2.45, 0.68, 8.2, 0x243442, 0, 1.95, 0.1);
@@ -213,7 +258,7 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
   if (type === 'sedan' && typeof window !== 'undefined') {
     loadGlbOnce('/models/vehicles/traffic/honda_city_2017.glb')
       .then((scene) => {
-        const clone = normalizeVehicleClone(scene, 4.35, false);
+        const clone = normalizeVehicleClone(scene, 4.35, false, { paintColor: color });
         g.children.forEach((c) => (c.visible = false));
         g.add(clone);
       })

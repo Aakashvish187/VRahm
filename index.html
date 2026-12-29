@@ -210,6 +210,20 @@
           <option value="Shops">Shops</option>
           <option value="Ready to Move">Ready to Move</option>
           <option value="Under Construction">Under Construction</option>
+          <option value="Upcoming">Upcoming</option>
+        </select>
+        <select id="prop-bhk-filter" aria-label="BHK Filter">
+          <option value="all">Any BHK</option>
+          <option value="1 bhk">1 BHK</option>
+          <option value="2 bhk">2 BHK</option>
+          <option value="3 bhk">3 BHK</option>
+          <option value="4 bhk">4+ BHK</option>
+        </select>
+        <select id="prop-budget-filter" aria-label="Budget Filter">
+          <option value="all">Any Budget (Verified Prices)</option>
+          <option value="under_1cr">Under ₹1 Cr</option>
+          <option value="1cr_3cr">₹1 Cr – ₹3 Cr</option>
+          <option value="above_3cr">Above ₹3 Cr</option>
         </select>
       </div>
       <div id="prop-personalized-strip" style="font-size:11px;color:var(--ivory-muted);margin:0 0 8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"></div>
@@ -474,37 +488,68 @@
     </div>
   </div>
 
-  <!-- Dedicated Mobile Presentation Layer (Mobile Rebuild v1.0) -->
+  <!-- Dedicated Mobile Presentation Layer (Phase 22.2 Immersive Mobile Driving Game) -->
   <div id="mobile-shell">
-    <!-- Mobile Welcome Screen -->
+    <!-- Mobile Full-Screen Welcome Screen -->
     <div id="mob-welcome">
       <div class="mob-welcome-card">
-        <div class="brand-badge">VRAHM &bull; AHMEDABAD</div>
-        <h1>Explore &amp; Drive Ahmedabad</h1>
-        <p>Bodakdev &bull; Thaltej &bull; SG Highway &bull; Real-Estate Discovery</p>
+        <div class="brand-badge">BODAKDEV &bull; THALTEJ &bull; SG HIGHWAY</div>
+        <h1>VRAHM</h1>
+        <div class="mob-welcome-sub">VIRTUAL AHMEDABAD</div>
         <div class="mob-welcome-actions">
-          <button id="mob-wel-drive" class="mob-cta-primary">ENTER 3D CITY (DRIVE)</button>
-          <button id="mob-wel-props" class="secondary">Explore Properties</button>
-          <button id="mob-wel-garage" class="secondary">Vehicle Garage</button>
+          <button id="mob-wel-drive" class="mob-cta-primary">START DRIVING</button>
+          <button id="mob-wel-garage" class="secondary">SELECT VEHICLE</button>
+          <button id="mob-wel-explore" class="secondary">EXPLORE AHMEDABAD</button>
+          <button id="mob-wel-props" class="secondary">PROPERTY DISCOVERY</button>
+          <button id="mob-wel-radio" class="secondary">RADIO / MUSIC</button>
+          <button id="mob-wel-settings" class="secondary" style="grid-column:1 / -1">SETTINGS</button>
+        </div>
+        <div class="mob-a2hs-tip">iPhone Tip: Tap Share ⬆ &rarr; Add to Home Screen for full-screen app mode</div>
+      </div>
+    </div>
+
+    <!-- Rotate-to-Landscape Overlay (when in driving mode on portrait) -->
+    <div id="mob-rotate-overlay" hidden>
+      <div class="mob-rotate-icon" aria-hidden="true"></div>
+      <h2 style="margin:0;color:var(--gold);letter-spacing:0.05em">ROTATE YOUR PHONE TO LANDSCAPE</h2>
+      <p style="margin:0;font-size:13px;color:var(--ivory-muted);max-width:290px">
+        Turn your phone sideways for the full-screen Ahmedabad driving experience.
+      </p>
+      <button id="mob-rotate-back" class="secondary" style="min-height:44px;padding:8px 20px">BACK TO MENU</button>
+    </div>
+
+    <!-- Landscape Driving Top Bar -->
+    <div id="mob-top-bar" hidden>
+      <div style="display:flex;align-items:flex-start;gap:6px;pointer-events:auto">
+        <div id="mob-minimap-wrap" style="position:relative;width:76px;height:76px;border-radius:12px;overflow:hidden;border:2px solid var(--gold);background:#111519;box-shadow:0 4px 12px rgba(0,0,0,0.5)">
+          <canvas id="mob-minimap-canvas" width="76" height="76" style="display:block;width:100%;height:100%"></canvas>
+          <button id="mob-minimap-mode" style="position:absolute;bottom:2px;right:2px;font-size:8px;padding:1px 4px;border-radius:4px;min-height:0;min-width:0;background:rgba(0,0,0,0.75);color:var(--gold);border:none" title="Toggle Heading-Up / North-Up">HDG</button>
+        </div>
+        <div class="mob-pill" style="margin-top:2px">
+          <span class="brand-dot"></span>
+          <b>VRAHM</b>
+          <span class="mob-loc-tag">Bodakdev</span>
         </div>
       </div>
-    </div>
-
-    <!-- Mobile Top Bar -->
-    <div id="mob-top-bar" hidden>
-      <div class="mob-pill">
-        <span class="brand-dot"></span>
-        <b>VRAHM</b>
-        <span class="mob-loc-tag">Bodakdev</span>
-      </div>
       <div class="mob-top-btns">
+        <button id="mob-btn-music" class="mob-radio-pill" aria-label="Radio and Music">🎵 Radio</button>
         <button id="mob-btn-map" aria-label="Open Navigation Map">Map</button>
         <button id="mob-btn-cam" aria-label="Switch Camera">Cam</button>
-        <button id="mob-btn-pause" aria-label="Pause">❚❚</button>
+        <button id="mob-btn-pause" aria-label="Menu and Pause">❚❚</button>
       </div>
     </div>
 
-    <!-- Mobile Top-Center Compact Speedometer -->
+    <!-- Expandable Driving Controls Drawer (Horn, Gear, Auto/Manual, Exit Car) -->
+    <div id="mob-extra-controls" class="mob-extra-panel" hidden>
+      <button id="mob-ext-horn" data-k="horn" class="secondary">🔊 Horn</button>
+      <button id="mob-ext-gdown" class="secondary">G−</button>
+      <button id="mob-ext-gup" class="secondary">G+</button>
+      <button id="mob-ext-trans" class="secondary">Auto/Man</button>
+      <button id="mob-ext-wheel" class="secondary">Steer Mode</button>
+      <button id="mob-ext-exit" class="secondary">Exit Car</button>
+    </div>
+
+    <!-- Compact Top-Center Speedometer -->
     <div id="mob-speedo" hidden>
       <span id="mob-spd-val" class="mob-spd-val">0</span>
       <span class="mob-spd-unit">KM/H</span>
@@ -512,45 +557,49 @@
       <div class="mob-rpm-track"><div id="mob-rpm-fill" class="mob-rpm-fill"></div></div>
     </div>
 
-    <!-- Mobile Collapsed GPS Turn Pill -->
+    <!-- Collapsed GPS Turn Pill -->
     <div id="mob-gps-pill" hidden>
-      <span id="mob-gps-text">Bodakdev &bull; Tap for Navigation &amp; Map</span>
+      <span id="mob-gps-text">Bodakdev &bull; Tap for GPS Map</span>
     </div>
 
-    <!-- Mobile Bottom Navigation -->
-    <nav id="mob-bottom-nav" aria-label="Mobile Navigation" hidden>
-      <button data-mnav="drive" class="mob-nav-active"><span>🚗</span><span>Drive</span></button>
-      <button data-mnav="explore"><span>🧭</span><span>Explore</span></button>
-      <button data-mnav="properties"><span>🏢</span><span>Properties</span></button>
-      <button data-mnav="garage"><span>🏎</span><span>Garage</span></button>
-      <button data-mnav="more"><span>☰</span><span>More</span></button>
-    </nav>
-
-    <!-- Mobile More Bottom Sheet -->
-    <div id="mob-more-sheet" class="modal-backdrop mobile-sheet-backdrop" hidden>
-      <div class="modal-card mobile-sheet">
+    <!-- Separate Mobile Music Drawer -->
+    <div id="mob-music-drawer" class="modal-backdrop" hidden>
+      <div class="mob-drawer-card">
         <div class="geo-drawer-head">
           <div>
-            <div class="brand-badge">VRAHM CONTROLS</div>
-            <h3 style="margin:4px 0 0">More Options</h3>
+            <div class="brand-badge">VRAHM MUSIC</div>
+            <div id="mob-mus-status" style="font-size:11px;color:var(--gold);margin-top:4px">PAUSED</div>
           </div>
-          <button id="mob-more-close" class="mini-btn" aria-label="Close">✕</button>
+          <button id="mob-mus-close" class="mini-btn" aria-label="Close Music">✕</button>
         </div>
-        <div class="mobile-sheet-grid">
-          <button id="mob-more-profile" class="secondary">My Account</button>
-          <button id="mob-more-radio" class="secondary">Radio &amp; Music</button>
-          <button id="mob-more-sky" class="secondary">Sky / Time</button>
-          <button id="mob-more-drift" class="secondary">Toggle Drift</button>
-          <button id="mob-more-exit" class="secondary">Exit / Enter Car</button>
-          <button id="mob-more-settings" class="secondary">Settings</button>
+        <div id="mob-mus-track" style="font-size:13px;font-weight:700;margin:8px 0">Swift Theme</div>
+        <div class="hud-actions" style="justify-content:center">
+          <button id="mob-mus-prev" class="secondary">⏮ Prev</button>
+          <button id="mob-mus-play">▶ Play</button>
+          <button id="mob-mus-next" class="secondary">Next ⏭</button>
+          <button id="mob-mus-mute" class="secondary">🔊</button>
         </div>
-        <div style="margin-top:12px">
-          <div style="font-size:11px;color:var(--ivory-muted);margin-bottom:6px">Graphics Quality Profile:</div>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
-            <button class="secondary mobile-mode-btn" data-mqual="low">LOW</button>
-            <button class="secondary mobile-mode-btn selected" data-mqual="medium">MEDIUM</button>
-            <button class="secondary mobile-mode-btn" data-mqual="high">HIGH</button>
-          </div>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12px;margin-top:8px">
+          Volume <input id="mob-mus-vol" type="range" min="0" max="100" step="5" value="80" style="flex:1;accent-color:var(--gold)">
+        </label>
+      </div>
+    </div>
+
+    <!-- Mobile Game Pause & Action Menu -->
+    <div id="mob-pause-modal" class="modal-backdrop" hidden>
+      <div class="mob-drawer-card" style="text-align:center;max-height:90dvh;overflow-y:auto">
+        <div class="brand-badge">VRAHM MENU</div>
+        <div class="mob-pause-stack">
+          <button id="mp-resume">RESUME DRIVING</button>
+          <button id="mp-props" class="secondary">EXPLORE PROPERTIES</button>
+          <button id="mp-map" class="secondary">MAP &amp; NAVIGATION</button>
+          <button id="mp-music" class="secondary">MUSIC PLAYER (YOUTUBE)</button>
+          <button id="mp-controls" class="secondary">HORN / GEARS / STEER MODE</button>
+          <button id="mp-cam" class="secondary">CHANGE CAMERA</button>
+          <button id="mp-garage" class="secondary">CHANGE VEHICLE</button>
+          <button id="mp-settings" class="secondary">SETTINGS</button>
+          <button id="mp-fullscreen" class="secondary">FULLSCREEN</button>
+          <button id="mp-exit" class="secondary" style="color:#ffb3b3">EXIT TO HOME</button>
         </div>
       </div>
     </div>
@@ -704,6 +753,7 @@
           <button id="btn-garage-drive" style="margin-top:10px">Select &amp; Drive</button>
         </div>
       </div>
+      <div id="garage-cat-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0"></div>
       <div id="garage-grid" class="prop-grid"></div>
     </div>
   </div>

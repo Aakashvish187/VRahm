@@ -1,153 +1,296 @@
 /**
- * Phase 22 / Mobile Rebuild v1.0:
- * Dedicated Mobile Presentation Layer sharing the ONE Three.js engine & game state.
- * Desktop (1024px+) and Tablet (768-1023px) remain intact.
+ * VRAHM Phase 22.2 — Immersive Mobile Driving Game Shell
+ * Shares the ONE Three.js engine, physics, radioManager & propertyStore.
  */
 export function createMobileShell({
+  radioManager,
   onEnterCity,
+  onExitToMenu,
+  onRestartPosition,
   onOpenProperties,
   onOpenSearch,
   onOpenGarage,
-  onOpenAccount,
-  onOpenRadio,
   onOpenSettings,
   onOpenMapSheet,
   onSwitchCamera,
-  onToggleSky,
-  onToggleDrift,
-  onToggleVehicle,
-  onPause,
-  onSetQuality,
+  onPauseGame,
+  onResumeGame,
 }) {
   const welcomeEl = document.getElementById('mob-welcome');
+  const rotateEl = document.getElementById('mob-rotate-overlay');
   const topBarEl = document.getElementById('mob-top-bar');
   const speedoEl = document.getElementById('mob-speedo');
   const gpsPillEl = document.getElementById('mob-gps-pill');
-  const bottomNavEl = document.getElementById('mob-bottom-nav');
-  const moreSheetEl = document.getElementById('mob-more-sheet');
+  const touchControlsEl = document.getElementById('touch-controls');
+
+  const musicDrawerEl = document.getElementById('mob-music-drawer');
+  const pauseModalEl = document.getElementById('mob-pause-modal');
 
   const spdValEl = document.getElementById('mob-spd-val');
   const spdGearEl = document.getElementById('mob-spd-gear');
   const rpmFillEl = document.getElementById('mob-rpm-fill');
   const gpsTextEl = document.getElementById('mob-gps-text');
 
+  // Music drawer elements
+  const mTrackEl = document.getElementById('mob-mus-track');
+  const mStatusEl = document.getElementById('mob-mus-status');
+  const mPlayBtn = document.getElementById('mob-mus-play');
+  const mPrevBtn = document.getElementById('mob-mus-prev');
+  const mNextBtn = document.getElementById('mob-mus-next');
+  const mMuteBtn = document.getElementById('mob-mus-mute');
+  const mVolSlider = document.getElementById('mob-mus-vol');
+
   let isMobile = false;
-  let inDrivingView = false;
+  let inDrivingSession = false;
+
+  function getViewport() {
+    const vv = window.visualViewport;
+    return {
+      w: Math.round(vv ? vv.width : window.innerWidth),
+      h: Math.round(vv ? vv.height : window.innerHeight),
+    };
+  }
 
   function detectDeviceClass() {
-    const w = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+    const { w, h } = getViewport();
     const coarse = window.matchMedia?.('(pointer: coarse)').matches;
-    isMobile = w < 768 || (coarse && w < 900);
+    // Mobile in BOTH portrait (390x844) AND landscape (844x390, 932x430)
+    isMobile = w < 768 || (coarse && Math.min(w, h) < 768);
     const isTablet = !isMobile && w < 1024;
     document.body.classList.toggle('is-mobile', isMobile);
     document.body.classList.toggle('is-tablet', isTablet);
+    refreshDrivingVisibility();
     return isMobile;
   }
 
+  function refreshDrivingVisibility() {
+    if (!isMobile) {
+      if (rotateEl) rotateEl.hidden = true;
+      return;
+    }
+    const { w, h } = getViewport();
+    const isPortrait = h > w;
+
+    if (!inDrivingSession) {
+      if (welcomeEl) welcomeEl.hidden = false;
+      if (rotateEl) rotateEl.hidden = true;
+      if (topBarEl) topBarEl.hidden = true;
+      if (speedoEl) speedoEl.hidden = true;
+      if (gpsPillEl) gpsPillEl.hidden = true;
+      if (touchControlsEl) touchControlsEl.hidden = true;
+      return;
+    }
+
+    if (welcomeEl) welcomeEl.hidden = true;
+    // Do not squeeze landscape driving HUD into portrait: show Rotate-to-Landscape overlay
+    if (isPortrait) {
+      if (rotateEl) rotateEl.hidden = false;
+      if (topBarEl) topBarEl.hidden = true;
+      if (speedoEl) speedoEl.hidden = true;
+      if (gpsPillEl) gpsPillEl.hidden = true;
+      if (touchControlsEl) touchControlsEl.hidden = true;
+    } else {
+      if (rotateEl) rotateEl.hidden = true;
+      if (topBarEl) topBarEl.hidden = false;
+      if (speedoEl) speedoEl.hidden = false;
+      if (gpsPillEl) gpsPillEl.hidden = false;
+      if (touchControlsEl) touchControlsEl.hidden = false;
+    }
+  }
+
+  async function enterImmersiveDriving() {
+    inDrivingSession = true;
+    // Feature-detected fullscreen & orientation lock (never throws on iOS Safari)
+    try {
+      if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } catch {
+      // iOS Safari may not support Fullscreen API on non-video elements
+    }
+    try {
+      if (screen.orientation?.lock) {
+        await screen.orientation.lock('landscape').catch(() => {});
+      }
+    } catch {
+      // iOS Safari does not support screen.orientation.lock
+    }
+    onEnterCity?.();
+    refreshDrivingVisibility();
+  }
+
   function setDrivingMode(active) {
-    inDrivingView = active;
-    if (!isMobile) return;
-    if (welcomeEl) welcomeEl.hidden = active;
-    if (topBarEl) topBarEl.hidden = !active;
-    if (speedoEl) speedoEl.hidden = !active;
-    if (gpsPillEl) gpsPillEl.hidden = !active;
-    if (bottomNavEl) bottomNavEl.hidden = !active;
+    inDrivingSession = active;
+    refreshDrivingVisibility();
   }
 
   function updateHud({ speedKmh = 0, gear = 'N', rpmNorm = 0, gpsText = '' } = {}) {
-    if (!isMobile || !inDrivingView) return;
+    if (!isMobile || !inDrivingSession) return;
     if (spdValEl) spdValEl.textContent = String(Math.round(speedKmh));
     if (spdGearEl) spdGearEl.textContent = String(gear);
     if (rpmFillEl) rpmFillEl.style.width = `${Math.max(0, Math.min(100, rpmNorm * 100))}%`;
     if (gpsTextEl && gpsText) gpsTextEl.textContent = gpsText;
   }
 
-  // Wire Mobile Welcome Screen
-  document.getElementById('mob-wel-drive')?.addEventListener('click', () => onEnterCity?.());
-  document.getElementById('mob-wel-props')?.addEventListener('click', () => {
-    onEnterCity?.();
-    onOpenProperties?.();
-  });
-  document.getElementById('mob-wel-garage')?.addEventListener('click', () => onOpenGarage?.());
-
-  // Wire Mobile Top Bar
-  document.getElementById('mob-btn-map')?.addEventListener('click', () => onOpenMapSheet?.());
-  document.getElementById('mob-btn-cam')?.addEventListener('click', () => onSwitchCamera?.());
-  document.getElementById('mob-btn-pause')?.addEventListener('click', () => onPause?.());
-  gpsPillEl?.addEventListener('click', () => onOpenMapSheet?.());
-
-  // Wire Mobile Bottom Navigation (Drive | Explore | Properties | Garage | More)
-  const navButtons = bottomNavEl ? Array.from(bottomNavEl.querySelectorAll('[data-mnav]')) : [];
-  function setActiveNav(key) {
-    navButtons.forEach((b) => b.classList.toggle('mob-nav-active', b.dataset.mnav === key));
+  function syncMusicDrawer() {
+    if (!radioManager) return;
+    const st = radioManager.getState();
+    if (mTrackEl) mTrackEl.textContent = st.track.title;
+    if (mStatusEl) mStatusEl.textContent = `${st.audioStatus} • ${st.vehicleLabel}`;
+    if (mPlayBtn) mPlayBtn.textContent = st.playing ? '❚❚ Pause' : '▶ Play';
+    if (mMuteBtn) mMuteBtn.textContent = st.muted ? '🔇' : '🔊';
+    if (mVolSlider && Number(mVolSlider.value) !== st.volume) mVolSlider.value = String(st.volume);
   }
 
-  navButtons.forEach((btn) => {
-    btn.onclick = () => {
-      const k = btn.dataset.mnav;
-      setActiveNav(k);
-      if (k === 'drive') {
-        if (moreSheetEl) moreSheetEl.hidden = true;
-      } else if (k === 'explore') {
-        onOpenSearch?.();
-      } else if (k === 'properties') {
-        onOpenProperties?.();
-      } else if (k === 'garage') {
-        onOpenGarage?.();
-      } else if (k === 'more') {
-        if (moreSheetEl) moreSheetEl.hidden = false;
-      }
-    };
+  // Welcome screen actions
+  document.getElementById('mob-wel-drive')?.addEventListener('click', enterImmersiveDriving);
+  document.getElementById('mob-wel-explore')?.addEventListener('click', () => {
+    inDrivingSession = true;
+    onEnterCity?.();
+    refreshDrivingVisibility();
+    onOpenSearch?.();
+  });
+  document.getElementById('mob-wel-props')?.addEventListener('click', () => onOpenProperties?.());
+  document.getElementById('mob-wel-garage')?.addEventListener('click', () => onOpenGarage?.());
+  document.getElementById('mob-wel-radio')?.addEventListener('click', () => {
+    syncMusicDrawer();
+    if (musicDrawerEl) musicDrawerEl.hidden = false;
+  });
+  document.getElementById('mob-wel-settings')?.addEventListener('click', () => onOpenSettings?.());
+
+  // Rotate overlay Back button
+  document.getElementById('mob-rotate-back')?.addEventListener('click', () => {
+    inDrivingSession = false;
+    onExitToMenu?.();
+    refreshDrivingVisibility();
   });
 
-  // Wire Mobile More Sheet
-  document.getElementById('mob-more-close')?.addEventListener('click', () => {
-    if (moreSheetEl) moreSheetEl.hidden = true;
-    setActiveNav('drive');
+  // Top bar buttons
+  const extraPanelEl = document.getElementById('mob-extra-controls');
+  document.getElementById('mob-btn-props')?.addEventListener('click', () => onOpenProperties?.());
+  document.getElementById('mob-btn-music')?.addEventListener('click', () => {
+    syncMusicDrawer();
+    if (musicDrawerEl) musicDrawerEl.hidden = false;
   });
-  moreSheetEl?.addEventListener('click', (e) => {
-    if (e.target === moreSheetEl) {
-      moreSheetEl.hidden = true;
-      setActiveNav('drive');
+  document.getElementById('mob-btn-map')?.addEventListener('click', () => onOpenMapSheet?.());
+  document.getElementById('mob-btn-cam')?.addEventListener('click', () => onSwitchCamera?.());
+  document.getElementById('mob-btn-controls')?.addEventListener('click', () => {
+    if (extraPanelEl) extraPanelEl.hidden = !extraPanelEl.hidden;
+  });
+  document.getElementById('mob-btn-pause')?.addEventListener('click', () => {
+    if (extraPanelEl) extraPanelEl.hidden = true;
+    onPauseGame?.();
+    if (pauseModalEl) pauseModalEl.hidden = false;
+  });
+  gpsPillEl?.addEventListener('click', () => onOpenMapSheet?.());
+
+  // Expandable extra controls drawer
+  document.getElementById('mob-ext-gdown')?.addEventListener('click', () => document.getElementById('touch-gear-down')?.click());
+  document.getElementById('mob-ext-gup')?.addEventListener('click', () => document.getElementById('touch-gear-up')?.click());
+  document.getElementById('mob-ext-trans')?.addEventListener('click', () => document.getElementById('hud-trans-mode')?.click());
+  document.getElementById('mob-ext-exit')?.addEventListener('click', () => {
+    if (extraPanelEl) extraPanelEl.hidden = true;
+    document.getElementById('touch-exit-btn')?.click();
+  });
+  document.getElementById('mob-ext-wheel')?.addEventListener('click', () => {
+    const btns = document.getElementById('touch-steer-buttons');
+    const wheel = document.getElementById('touch-wheel-box');
+    if (btns && wheel) {
+      const showWheel = wheel.hidden;
+      wheel.hidden = !showWheel;
+      btns.style.display = showWheel ? 'none' : 'flex';
     }
   });
-  document.getElementById('mob-more-profile')?.addEventListener('click', () => {
-    moreSheetEl.hidden = true;
-    onOpenAccount?.();
+
+  // Music Drawer controls
+  document.getElementById('mob-mus-close')?.addEventListener('click', () => {
+    if (musicDrawerEl) musicDrawerEl.hidden = true;
   });
-  document.getElementById('mob-more-radio')?.addEventListener('click', () => {
-    moreSheetEl.hidden = true;
-    onOpenRadio?.();
+  mPlayBtn?.addEventListener('click', () => {
+    radioManager?.togglePlay();
+    syncMusicDrawer();
   });
-  document.getElementById('mob-more-sky')?.addEventListener('click', () => {
-    onToggleSky?.();
+  mPrevBtn?.addEventListener('click', () => {
+    radioManager?.prev();
+    syncMusicDrawer();
   });
-  document.getElementById('mob-more-drift')?.addEventListener('click', () => {
-    onToggleDrift?.();
+  mNextBtn?.addEventListener('click', () => {
+    radioManager?.next();
+    syncMusicDrawer();
   });
-  document.getElementById('mob-more-exit')?.addEventListener('click', () => {
-    moreSheetEl.hidden = true;
-    onToggleVehicle?.();
+  mMuteBtn?.addEventListener('click', () => {
+    radioManager?.toggleMute();
+    syncMusicDrawer();
   });
-  document.getElementById('mob-more-settings')?.addEventListener('click', () => {
-    moreSheetEl.hidden = true;
+  mVolSlider?.addEventListener('input', () => {
+    radioManager?.setVolume(mVolSlider.value);
+    syncMusicDrawer();
+  });
+
+  // Mobile Pause & Menu actions
+  document.getElementById('mp-resume')?.addEventListener('click', () => {
+    if (pauseModalEl) pauseModalEl.hidden = true;
+    onResumeGame?.();
+  });
+  document.getElementById('mp-props')?.addEventListener('click', () => {
+    if (pauseModalEl) pauseModalEl.hidden = true;
+    onOpenProperties?.();
+  });
+  document.getElementById('mp-music')?.addEventListener('click', () => {
+    if (pauseModalEl) pauseModalEl.hidden = true;
+    syncMusicDrawer();
+    if (musicDrawerEl) musicDrawerEl.hidden = false;
+  });
+  document.getElementById('mp-controls')?.addEventListener('click', () => {
+    if (pauseModalEl) pauseModalEl.hidden = true;
+    onResumeGame?.();
+    if (extraPanelEl) extraPanelEl.hidden = false;
+  });
+  document.getElementById('mp-restart')?.addEventListener('click', () => {
+    if (pauseModalEl) pauseModalEl.hidden = true;
+    onRestartPosition?.();
+    onResumeGame?.();
+  });
+  document.getElementById('mp-cam')?.addEventListener('click', () => {
+    if (pauseModalEl) pauseModalEl.hidden = true;
+    onSwitchCamera?.();
+    onResumeGame?.();
+  });
+  document.getElementById('mp-map')?.addEventListener('click', () => {
+    if (pauseModalEl) pauseModalEl.hidden = true;
+    onOpenMapSheet?.();
+  });
+  document.getElementById('mp-garage')?.addEventListener('click', () => {
+    if (pauseModalEl) pauseModalEl.hidden = true;
+    onOpenGarage?.();
+  });
+  document.getElementById('mp-settings')?.addEventListener('click', () => {
+    if (pauseModalEl) pauseModalEl.hidden = true;
     onOpenSettings?.();
   });
-  document.querySelectorAll('[data-mqual]').forEach((b) => {
-    b.onclick = () => {
-      onSetQuality?.(b.dataset.mqual);
-      document.querySelectorAll('[data-mqual]').forEach((x) => x.classList.toggle('selected', x === b));
-    };
+  document.getElementById('mp-fullscreen')?.addEventListener('click', () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  });
+  document.getElementById('mp-exit')?.addEventListener('click', () => {
+    if (pauseModalEl) pauseModalEl.hidden = true;
+    inDrivingSession = false;
+    onExitToMenu?.();
+    refreshDrivingVisibility();
   });
 
   detectDeviceClass();
   window.addEventListener('resize', detectDeviceClass);
   window.visualViewport?.addEventListener('resize', detectDeviceClass);
-  window.addEventListener('orientationchange', () => setTimeout(detectDeviceClass, 120));
+  window.addEventListener('orientationchange', () => setTimeout(detectDeviceClass, 140));
 
   return {
     isMobile: () => isMobile,
     setDrivingMode,
     updateHud,
+    syncMusicDrawer,
   };
 }

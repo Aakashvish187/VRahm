@@ -186,9 +186,9 @@ export function buildCity(scene, data, osmMeta = null) {
           pushToChunk(dashGeo, 'laneMarking', y + 0.015, lx, -ly);
         }
 
-        // Streetlights & roadside trees every ~45m
+        // Streetlights & roadside trees every ~45m (skip on elevated bridge ways)
         const propStep = 45;
-        const propCount = Math.floor(segLen / propStep);
+        const propCount = rm?.bridge ? 0 : Math.floor(segLen / propStep);
         for (let k = 0; k < propCount; k++) {
           const t = (k + 0.5) / Math.max(1, propCount);
           const px = p0.x + dx * t;
@@ -243,9 +243,9 @@ export function buildCity(scene, data, osmMeta = null) {
     });
     const bm = bMeta[idx] || null;
     let styleIdx = idx % mats.buildings.length;
-    if (h > 18 || bm?.office) styleIdx = 2; // Glass commercial tower
-    else if (bm?.shop || bm?.amenity) styleIdx = 4; // Warm ochre retail/commercial
-    else if (h <= 7.5) styleIdx = idx % 2 === 0 ? 5 : 1; // Sage villa or terracotta low-rise
+    if (h > 18 || bm?.office) styleIdx = idx % 2 === 0 ? 2 : 6; // Blue or Green glass office tower
+    else if (bm?.shop || bm?.amenity) styleIdx = 4; // Ochre retail/commercial
+    else if (h <= 7.5) styleIdx = idx % 3 === 0 ? 5 : idx % 3 === 1 ? 1 : 7; // Sage, Terracotta, or Sandstone
     pushToChunk(geo, `building_${styleIdx}`, 0, a[0].x, -a[0].y);
 
     const q = a.map((v) => new THREE.Vector2(v.x, -v.y));
@@ -304,6 +304,8 @@ export function buildCity(scene, data, osmMeta = null) {
     building_3: { mat: mats.buildings[3], cast: true, receive: true },
     building_4: { mat: mats.buildings[4], cast: true, receive: true },
     building_5: { mat: mats.buildings[5], cast: true, receive: true },
+    building_6: { mat: mats.buildings[6], cast: true, receive: true },
+    building_7: { mat: mats.buildings[7], cast: true, receive: true },
     rooftop: { mat: mats.rooftop, cast: false, receive: true },
   };
 
@@ -381,14 +383,18 @@ export function buildCity(scene, data, osmMeta = null) {
   // Instanced roadside trees (filtered so none spawn inside buildings)
   const validTrees = treeCandidates.filter((t) => !solid(t.x, t.z)).slice(0, 900);
   if (validTrees.length > 0) {
-    const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 2.2, 6);
+    const trunkGeo = new THREE.CylinderGeometry(0.16, 0.25, 2.2, 6);
     trunkGeo.translate(0, 1.1, 0);
-    const canopyGeo = new THREE.DodecahedronGeometry(1.75, 1);
-    canopyGeo.translate(0, 3.2, 0);
+    const canopyGeo = new THREE.CylinderGeometry(0.55, 1.45, 2.7, 7);
+    canopyGeo.translate(0, 3.25, 0);
 
     const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, validTrees.length);
     const canopies = new THREE.InstancedMesh(canopyGeo, mats.treeCanopy, validTrees.length);
     canopies.castShadow = true;
+
+    const shrubGeo = new THREE.DodecahedronGeometry(0.55, 0);
+    shrubGeo.translate(0, 0.35, 0);
+    const shrubs = new THREE.InstancedMesh(shrubGeo, mats.greenery, Math.min(450, validTrees.length));
 
     const dummy = new THREE.Object3D();
     validTrees.forEach((t, idx) => {
@@ -398,8 +404,14 @@ export function buildCity(scene, data, osmMeta = null) {
       dummy.updateMatrix();
       trunks.setMatrixAt(idx, dummy.matrix);
       canopies.setMatrixAt(idx, dummy.matrix);
+      if (idx < 450) {
+        dummy.position.set(t.x + 1.4, 0, t.z + 1.1);
+        dummy.scale.setScalar(0.85 + (idx % 3) * 0.2);
+        dummy.updateMatrix();
+        shrubs.setMatrixAt(idx, dummy.matrix);
+      }
     });
-    scene.add(trunks, canopies);
+    scene.add(trunks, canopies, shrubs);
   }
 
   // Instanced streetlights

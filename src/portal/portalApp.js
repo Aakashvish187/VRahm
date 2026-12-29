@@ -100,10 +100,43 @@ function downloadCsvFile(res) {
 }
 
 function renderAnalytics() {
+  const s = store.getSession();
+  const mine = store.listProperties().filter((p) => p.builderId === s.userId || s.role === 'admin');
+  const projSel = $('ana-project-select');
+  if (projSel) {
+    const prevVal = projSel.value || 'all';
+    projSel.innerHTML = `<option value="all">All Projects</option>${mine.map((p) => `<option value="${p.id}">${escapeHtml(p.projectName)}</option>`).join('')}`;
+    projSel.value = mine.some((p) => p.id === prevVal) ? prevVal : 'all';
+  }
+
   const range = $('ana-date-range')?.value || '30d';
   const customStart = $('ana-start')?.value || null;
   const customEnd = $('ana-end')?.value || null;
   const m = analytics.getDashboardMetrics({ range, customStart, customEnd });
+
+  const projDetailEl = $('ana-project-detail');
+  if (projDetailEl && projSel && projSel.value !== 'all') {
+    const pa = analytics.getProjectAnalytics(projSel.value, { range, customStart, customEnd });
+    if (pa) {
+      projDetailEl.hidden = false;
+      projDetailEl.innerHTML = `
+        <h3 style="margin:0 0 8px">Project Analytics: ${escapeHtml(pa.projectName)} (${escapeHtml(pa.locality)})</h3>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px">
+          <span><b>Total Views:</b> ${pa.totalViews}</span>
+          <span><b>Unique Visitors (Sessions):</b> ${pa.uniqueSessions}</span>
+          <span><b>Gallery Views:</b> ${pa.galleryViews}</span>
+          <span><b>Nav Starts:</b> ${pa.navStarts}</span>
+          <span><b>Arrivals:</b> ${pa.arrivals}</span>
+          <span><b>Virtual Tours:</b> ${pa.virtualTours}</span>
+          <span><b>Website Clicks:</b> ${pa.websiteClicks}</span>
+          <span><b>Enquiries:</b> ${pa.enquiries}</span>
+          <span><b>Site Visits:</b> ${pa.siteVisits}</span>
+          <span><b>Conversions:</b> ${pa.conversions}</span>
+        </div>`;
+    }
+  } else if (projDetailEl) {
+    projDetailEl.hidden = true;
+  }
 
   $('ana-kpi-cards').innerHTML = `
     <div class="stat-card"><span>Published Properties</span><b>${m.publishedProperties}</b></div>
@@ -178,12 +211,16 @@ function renderLeadDetail(leadId) {
       Phone: ${escapeHtml(lead.customerPhone || 'N/A')} &bull; Email: ${escapeHtml(lead.customerEmail || 'N/A')} &bull;
       Source: ${escapeHtml(lead.leadSource || 'showroom')} &bull; Message: ${escapeHtml(lead.enquiryMessage || 'None')}
     </div>
-    <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px;flex-wrap:wrap">
       <label style="font-size:12px">Status:
         <select id="ld-status-sel">
           ${LEAD_STATUSES.map((st) => `<option value="${st}" ${lead.status === st ? 'selected' : ''}>${st.replace(/_/g, ' ').toUpperCase()}</option>`).join('')}
         </select>
       </label>
+      <form id="ld-rep-form" style="display:flex;gap:6px;align-items:center">
+        <input name="rep" type="text" value="${escapeHtml(lead.assignedRepresentative || '')}" placeholder="Assign Representative">
+        <button class="btn secondary" type="submit" style="padding:4px 9px;font-size:11px">Assign</button>
+      </form>
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px">
       <div>
@@ -219,6 +256,12 @@ function renderLeadDetail(leadId) {
     renderLeads();
     renderLeadDetail(leadId);
   };
+  panel.querySelector('#ld-rep-form').onsubmit = (e) => {
+    e.preventDefault();
+    analytics.assignLeadRep(leadId, new FormData(e.target).get('rep'));
+    renderLeads();
+    renderLeadDetail(leadId);
+  };
   panel.querySelector('#ld-note-form').onsubmit = (e) => {
     e.preventDefault();
     analytics.addLeadNote(leadId, new FormData(e.target).get('note'));
@@ -233,9 +276,30 @@ function renderLeadDetail(leadId) {
 }
 
 function renderLeads() {
+  const s = store.getSession();
+  const mine = store.listProperties().filter((p) => p.builderId === s.userId || s.role === 'admin');
+  const pFilterEl = $('lead-project-filter');
+  if (pFilterEl) {
+    const prev = pFilterEl.value || 'all';
+    pFilterEl.innerHTML = `<option value="all">All Projects</option>${mine.map((p) => `<option value="${p.id}">${escapeHtml(p.projectName)}</option>`).join('')}`;
+    pFilterEl.value = mine.some((p) => p.id === prev) ? prev : 'all';
+  }
+  const propertyId = pFilterEl?.value || 'all';
+  const pipe = analytics.getLeadPipeline({ propertyId });
+  if ($('lead-pipeline-cards')) {
+    $('lead-pipeline-cards').innerHTML = `
+      <div class="stat-card"><span>Total Leads</span><b>${pipe.totalLeads}</b></div>
+      <div class="stat-card"><span>New Enquiries</span><b>${pipe.newEnquiries}</b></div>
+      <div class="stat-card"><span>Follow-Ups Pending</span><b>${pipe.followupsPending}</b></div>
+      <div class="stat-card"><span>Visits Scheduled</span><b>${pipe.siteVisitsScheduled}</b></div>
+      <div class="stat-card"><span>Converted</span><b>${pipe.convertedLeads}</b></div>
+    `;
+  }
+
   const leads = analytics.listLeads({
     search: $('lead-search')?.value || '',
     status: $('lead-status-filter')?.value || 'all',
+    propertyId,
     sort: $('lead-sort')?.value || 'newest',
   });
   $('leads-tbody').innerHTML = leads.length
@@ -297,11 +361,14 @@ if ($('ana-date-range')) {
     renderAnalytics();
   };
 }
+if ($('ana-project-select')) $('ana-project-select').onchange = renderAnalytics;
 if ($('ana-start')) $('ana-start').onchange = renderAnalytics;
 if ($('ana-end')) $('ana-end').onchange = renderAnalytics;
 if ($('lead-search')) $('lead-search').oninput = renderLeads;
+if ($('lead-project-filter')) $('lead-project-filter').onchange = renderLeads;
 if ($('lead-status-filter')) $('lead-status-filter').onchange = renderLeads;
 if ($('lead-sort')) $('lead-sort').onchange = renderLeads;
+if ($('btn-export-enquiries')) $('btn-export-enquiries').onclick = () => downloadCsvFile(analytics.exportCsv('enquiries'));
 if ($('btn-export-perf')) {
   $('btn-export-perf').onclick = () =>
     downloadCsvFile(analytics.exportCsv('performance', { range: $('ana-date-range')?.value || '30d' }));
@@ -367,6 +434,8 @@ function loadPropertyIntoForm(id) {
   form.contactEmail.value = p.contactEmail || '';
   form.lat.value = p.lat || ORIGIN_LAT;
   form.lng.value = p.lng || ORIGIN_LNG;
+  if (form.parkingLat) form.parkingLat.value = p.parkingLat || '';
+  if (form.parkingLng) form.parkingLng.value = p.parkingLng || '';
   form.amenities.value = Array.isArray(p.amenities) ? p.amenities.join(', ') : '';
   form.configurations.value = p.configurations || '';
   form.description.value = p.description || '';
@@ -562,6 +631,8 @@ $('project-form').onsubmit = (e) => {
     contactEmail: fd.get('contactEmail'),
     lat: Number(fd.get('lat')),
     lng: Number(fd.get('lng')),
+    parkingLat: fd.get('parkingLat') ? Number(fd.get('parkingLat')) : null,
+    parkingLng: fd.get('parkingLng') ? Number(fd.get('parkingLng')) : null,
     amenities: String(fd.get('amenities') || '').split(',').map((s) => s.trim()).filter(Boolean),
     configurations: fd.get('configurations'),
     description: fd.get('description'),

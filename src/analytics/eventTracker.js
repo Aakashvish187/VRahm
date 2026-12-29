@@ -9,6 +9,7 @@ const SESSION_KEY = 'va_anon_session_id_v1';
 export const TRACKED_EVENT_TYPES = [
   'property_impression',
   'property_details_viewed',
+  'property_gallery_viewed',
   'property_saved',
   'property_compared',
   'navigation_requested',

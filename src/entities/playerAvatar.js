@@ -58,15 +58,26 @@ export function createPlayerAvatar(scene, playerCar) {
     }
   }
 
-  function exitVehicle() {
+  function exitVehicle(solid = null) {
     if (!inVehicle) return;
     inVehicle = false;
     const carPos = playerCar.mesh.position;
     const ang = playerCar.mesh.rotation.y;
-    // Spawn beside the right-hand driver's door (-1.5m local X)
-    const doorX = carPos.x - Math.cos(ang) * 1.55;
-    const doorZ = carPos.z + Math.sin(ang) * 1.55;
-    walkGroup.position.set(doorX, carPos.y || 0, doorZ);
+    const cos = Math.cos(ang);
+    const sin = Math.sin(ang);
+    // Test safe non-colliding exit offsets (driver side, passenger side, rear, front)
+    const candidates = [
+      [carPos.x - cos * 1.6, carPos.z + sin * 1.6],
+      [carPos.x + cos * 1.6, carPos.z - sin * 1.6],
+      [carPos.x - sin * 2.6, carPos.z - cos * 2.6],
+      [carPos.x + sin * 2.6, carPos.z + cos * 2.6],
+    ];
+    let spawn = candidates[0];
+    if (typeof solid === 'function') {
+      const safe = candidates.find(([cx, cz]) => !solid(cx, cz));
+      if (safe) spawn = safe;
+    }
+    walkGroup.position.set(spawn[0], carPos.y || 0, spawn[1]);
     yaw = ang;
     posY = 0;
     jumpVy = 0;

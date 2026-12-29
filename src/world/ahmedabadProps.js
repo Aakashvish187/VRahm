@@ -142,5 +142,55 @@ export function createAhmedabadProps(scene, paths, solid) {
     scene.add(zebraMesh);
   }
 
-  return { busStops, autoStands, signs, zebraCrossings: Math.floor(zebraSpots.length / 5) };
+  // Generic decorative Indian shopfronts (awnings, glass fronts & signboards — never real business claims)
+  const SHOP_LABELS = [
+    ['KIRANA STORE', '#c0392b'],
+    ['CHAI & CAFE', '#1f4d3a'],
+    ['SHREEJI BAKERY', '#b9770e'],
+    ['MEDICAL STORE', '#1f618d'],
+    ['TEXTILES & SILK', '#7d3c98'],
+    ['MOBILE POINT', '#2e4053'],
+  ];
+  let shops = 0;
+  const shopWallMat = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.85 });
+  const shopGlassMat = new THREE.MeshStandardMaterial({ color: 0x6ea0b8, roughness: 0.25, metalness: 0.35 });
+  for (let i = 0; i < major.length && shops < 14; i += 2) {
+    const p = major[i];
+    const a = p.q[0];
+    const b = p.q[1];
+    const len = a.distanceTo(b) || 1;
+    if (len < 34) continue;
+    const dx = (b.x - a.x) / len;
+    const dz = (b.y - a.y) / len;
+    const ang = Math.atan2(dx, dz);
+    const sx = a.x + dx * 24 + dz * (p.w / 2 + 4.2);
+    const sz = a.y + dz * 24 - dx * (p.w / 2 + 4.2);
+    if (solid && solid(sx, sz)) continue;
+
+    const [label, awningHex] = SHOP_LABELS[shops % SHOP_LABELS.length];
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 3.2, 5.2), shopWallMat);
+    body.position.y = 1.6;
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.0, 4.2), shopGlassMat);
+    glass.position.set(-1.72, 1.1, 0);
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.14, 4.8),
+      new THREE.MeshStandardMaterial({ color: awningHex, roughness: 0.65 })
+    );
+    awning.position.set(-2.1, 2.35, 0);
+    awning.rotation.z = 0.22;
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.2, 0.75),
+      new THREE.MeshBasicMaterial({ map: makeGujaratiSignTexture(label, 'GENERIC SHOP (DEMO)', awningHex), side: THREE.DoubleSide })
+    );
+    sign.position.set(-1.76, 2.85, 0);
+    sign.rotation.y = -Math.PI / 2;
+    g.add(body, glass, awning, sign);
+    g.position.set(sx, 0, sz);
+    g.rotation.y = ang;
+    scene.add(g);
+    shops++;
+  }
+
+  return { busStops, autoStands, signs, zebraCrossings: Math.floor(zebraSpots.length / 5), shops };
 }

@@ -19,6 +19,10 @@ const TYPE_DISTRIBUTION = [
   'motorcycle',
   'auto',
   'auto',
+  'auto',
+  'auto',
+  'scooter',
+  'motorcycle',
   'hatchback',
   'hatchback',
   'sedan',
@@ -33,7 +37,8 @@ const TYPE_DISTRIBUTION = [
 const GRID_CELL = 36;
 const MAX_POOL = DENSITY_PRESETS.heavy;
 
-export function createTrafficSystem(scene, paths, nodes, pool, signals, solid) {
+export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, flyover) {
+  const flyoverY = (o) => (o.p.layer === 1 && flyover?.surfaceAt(o.x, o.z)) || 0;
   let densityMode = 'normal';
   try {
     const saved = localStorage.getItem('va_traffic_density');
@@ -204,7 +209,7 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid) {
       if (!o.m.visible) continue;
 
       if (o.distSq >= 280 * 280) {
-        o.m.position.set(o.x, 0, o.z);
+        o.m.position.set(o.x, flyoverY(o), o.z);
         o.m.rotation.y = Math.atan2(o.dx, o.dz);
         advanceAlongGraph(o, o.targetSpeed * 0.85 * dt, o.segLen);
         continue;
@@ -214,15 +219,24 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid) {
       let wantOvertake = false;
       let yieldForEmergency = false;
 
+      // Distance left to the stop line of a red/yellow signal ahead (looks past short segments)
+      let stopGap = Infinity;
       if (signals && !o.spec.isEmergency) {
-        const distToNode = (1 - o.t) * o.segLen;
-        if (distToNode > 9.5 && distToNode < 26) {
-          const b = o.p.q[o.n];
-          const sig = signals.getSignalForApproach(`${b.x},${b.y}`, o.dx, o.dz);
-          if (sig === 'red' || sig === 'yellow') {
-            if (distToNode < 14) desiredSpeed = 0;
-            else desiredSpeed = Math.min(desiredSpeed, (distToNode - 12) * 0.9);
+        const step = o.n - o.i;
+        let dist = (1 - o.t) * o.segLen;
+        for (let j = o.n; dist < 60 && o.p.q[j]; j += step) {
+          const node = o.p.q[j];
+          const sig = signals.getSignalForApproach(`${node.x},${node.y}`, o.dx, o.dz);
+          const gap = dist - 12 - o.spec.length * 0.5;
+          const canStop = sig === 'red' ? gap > -1.5 : gap > (o.speed * o.speed) / (2 * o.spec.decel);
+          if (sig !== 'green' && canStop) {
+            stopGap = Math.max(0, gap);
+            desiredSpeed = Math.min(desiredSpeed, Math.sqrt(1.2 * o.spec.decel * stopGap));
+            break;
           }
+          const next = o.p.q[j + step];
+          if (!next) break;
+          dist += node.distanceTo(next);
         }
       }
 
@@ -289,9 +303,10 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid) {
         o.speed = Math.max(desiredSpeed, o.speed - o.spec.decel * dt);
       }
 
-      const nextStep = o.speed * dt;
+      if (stopGap === 0) o.speed = 0;
+      const nextStep = Math.min(o.speed * dt, stopGap);
       if (!solid || !solid(o.x + o.dx * 0.5, o.z + o.dz * 0.5)) {
-        o.m.position.set(o.x, 0, o.z);
+        o.m.position.set(o.x, flyoverY(o), o.z);
         o.m.rotation.y = Math.atan2(o.dx, o.dz);
       }
       advanceAlongGraph(o, nextStep, o.segLen);

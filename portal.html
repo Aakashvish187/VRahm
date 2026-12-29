@@ -122,6 +122,8 @@
             <label>Email Address * <input name="contactEmail" type="email" required></label>
             <label>Latitude * <input name="lat" type="number" step="0.000001" value="23.036497" required></label>
             <label>Longitude * <input name="lng" type="number" step="0.000001" value="72.512598" required></label>
+            <label>Parking Entrance Lat (Optional) <input name="parkingLat" type="number" step="0.000001" placeholder="23.0365"></label>
+            <label>Parking Entrance Lng (Optional) <input name="parkingLng" type="number" step="0.000001" placeholder="72.5126"></label>
           </div>
 
           <div style="margin-top:12px">
@@ -165,7 +167,10 @@
 
       <!-- Enquiries -->
       <section id="sec-enquiries" hidden>
-        <h2>Customer Enquiries &amp; Site Visit Requests</h2>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <h2 style="margin:0">Customer Enquiries</h2>
+          <button id="btn-export-enquiries" class="btn secondary">Export Enquiries CSV</button>
+        </div>
         <div class="panel-box" style="overflow-x:auto">
           <table>
             <thead>
@@ -184,6 +189,9 @@
             <small style="color:var(--muted)">Reflects actual recorded VRAHM platform events only.</small>
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <select id="ana-project-select" class="btn secondary" style="padding:6px 10px">
+              <option value="all">All Projects</option>
+            </select>
             <select id="ana-date-range" class="btn secondary" style="padding:6px 10px">
               <option value="today">Today</option>
               <option value="7d">Last 7 Days</option>
@@ -197,6 +205,7 @@
           </div>
         </div>
         <div class="cards-row" id="ana-kpi-cards"></div>
+        <div id="ana-project-detail" class="panel-box" style="margin-top:14px" hidden></div>
         <div class="panel-box" style="margin-top:14px">
           <h3 style="margin-top:0">Customer Journey Funnel</h3>
           <div id="ana-funnel"></div>
@@ -224,11 +233,15 @@
       <!-- Leads CRM -->
       <section id="sec-leads" hidden>
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
-          <h2 style="margin:0">Lead Management CRM</h2>
+          <h2 style="margin:0">Lead Management CRM &amp; Pipeline</h2>
           <button id="btn-export-leads" class="btn secondary">Export Leads CSV</button>
         </div>
+        <div class="cards-row" id="lead-pipeline-cards" style="margin-bottom:12px"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
           <input id="lead-search" type="text" placeholder="Search customer, phone, email, project..." style="flex:1;min-width:200px">
+          <select id="lead-project-filter">
+            <option value="all">All Projects</option>
+          </select>
           <select id="lead-status-filter">
             <option value="all">All Statuses</option>
             <option value="new">New</option>

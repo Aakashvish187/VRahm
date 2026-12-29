@@ -20,6 +20,8 @@ export function createPropertyDiscoveryUI({
   const searchInput = document.getElementById('prop-search-input');
   const localitySelect = document.getElementById('prop-locality-filter');
   const typeSelect = document.getElementById('prop-type-filter');
+  const bhkSelect = document.getElementById('prop-bhk-filter');
+  const budgetSelect = document.getElementById('prop-budget-filter');
   const pageLabel = document.getElementById('prop-page-label');
   const personalizedStrip = document.getElementById('prop-personalized-strip');
   const detailModal = document.getElementById('prop-detail-modal');
@@ -47,6 +49,8 @@ export function createPropertyDiscoveryUI({
       search: searchInput.value,
       locality: localitySelect.value,
       category: typeSelect.value,
+      bhk: bhkSelect?.value || 'all',
+      budget: budgetSelect?.value || 'all',
       page: currentPage,
       pageSize: 4,
     });
@@ -178,9 +182,10 @@ export function createPropertyDiscoveryUI({
         <div><b>Amenities:</b> ${proj.amenities.join(', ') || 'N/A'}</div>
       </div>
       <div class="hud-actions" style="margin-top:10px">
-        <button id="pd-showcase">3D Showcase</button>
-        <button id="pd-tour" class="secondary">Tour Sample Flat</button>
-        <button id="pd-route" class="secondary">Drive Here</button>
+        <button id="pd-showcase">VIEW 3D PROPERTY</button>
+        <button id="pd-route" class="secondary">DRIVE TO PROPERTY</button>
+        <button id="pd-visit-btn" class="secondary">REQUEST SITE VISIT</button>
+        <button id="pd-contact-btn" class="secondary">CONTACT BUILDER</button>
         <a class="btn-link" href="${osmUrl}" target="_blank" rel="noopener">OpenStreetMap</a>
         ${websiteBtn}
       </div>
@@ -199,10 +204,11 @@ export function createPropertyDiscoveryUI({
       detailModal.hidden = true;
       showcase3D.open(proj);
     };
-    detailBody.querySelector('#pd-tour').onclick = () => {
-      detailModal.hidden = true;
-      modal.hidden = true;
-      onTourFlat?.(proj);
+    detailBody.querySelector('#pd-visit-btn').onclick = () => {
+      detailBody.querySelector('#pd-enquiry-form input[name="visitDate"]')?.focus();
+    };
+    detailBody.querySelector('#pd-contact-btn').onclick = () => {
+      detailBody.querySelector('#pd-enquiry-form input[name="name"]')?.focus();
     };
     detailBody.querySelector('#pd-route').onclick = () => {
       detailModal.hidden = true;
@@ -313,6 +319,18 @@ export function createPropertyDiscoveryUI({
     currentPage = 1;
     renderListings();
   };
+  if (bhkSelect) {
+    bhkSelect.onchange = () => {
+      currentPage = 1;
+      renderListings();
+    };
+  }
+  if (budgetSelect) {
+    budgetSelect.onchange = () => {
+      currentPage = 1;
+      renderListings();
+    };
+  }
   document.getElementById('prop-prev-page').onclick = () => {
     currentPage--;
     renderListings();

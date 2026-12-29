@@ -1,177 +1,165 @@
 import * as THREE from 'three';
 
 /**
- * Multi-level Flyover Bridge & Underpass System aligned to the real
- * ISKCON Flyover coordinates recovered from map.osm (way/168264445 & way/168264452):
- * North approach ~(-402, 602) -> South approach ~(-698, 1563).
+ * ISKCON Flyover: both carriageways follow the real OSM polylines
+ * (bridge ways already in city.paths). Heights, piers, lamps and signs are procedural.
  */
-export function createIskconBridge(scene) {
-  const centerX = -550;
-  const centerZ = 1082;
-  const rotY = Math.atan2(-698 - -402, 1563 - 602);
-  const deckHalfLen = 140; // 280m elevated span
-  const rampLen = 80;
-  const deckHeight = 6.2;
-  const bridgeWidth = 11.5;
+const DECK_H = 6.5;
+const RAMP = 90;
+const WIDTH = 10;
+const STEP = 6;
+const smooth = (t) => t * t * (3 - 2 * t);
 
-  const group = new THREE.Group();
-  group.position.set(centerX, 0, centerZ);
-  group.rotation.y = rotY;
-  scene.add(group);
+function sample(q) {
+  const pts = [];
+  let s = 0;
+  for (let i = 1; i < q.length; i++) {
+    const a = q[i - 1], b = q[i];
+    const len = a.distanceTo(b);
+    if (len < 0.2) continue;
+    const n = Math.ceil(len / STEP);
+    for (let k = pts.length ? 1 : 0; k <= n; k++) {
+      pts.push({ x: a.x + ((b.x - a.x) * k) / n, z: a.y + ((b.y - a.y) * k) / n, s: s + (len * k) / n });
+    }
+    s += len;
+  }
+  pts.forEach((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    p.nx = -(b.z - a.z) / l;
+    p.nz = (b.x - a.x) / l;
+    p.h = DECK_H * smooth(Math.min(1, p.s / RAMP, (s - p.s) / RAMP));
+  });
+  return pts;
+}
 
-  const deckMat = new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.85 });
-  const underpassMat = new THREE.MeshStandardMaterial({ color: 0x34393f, roughness: 0.9 });
-  const barrierMat = new THREE.MeshStandardMaterial({ color: 0xd8d3c5, roughness: 0.8 });
-  const dividerMat = new THREE.MeshStandardMaterial({ color: 0xe3b94d, roughness: 0.75 });
-  const pierMat = new THREE.MeshStandardMaterial({ color: 0x99958c, roughness: 0.88 });
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x4e555b, roughness: 0.5, metalness: 0.6 });
+// Continuous box-section ribbon: lateral offset range [o0,o1], vertical range relative to deck height
+function ribbon(pts, o0, o1, bottom, top, mat) {
+  const pos = [], idx = [];
+  for (const p of pts) {
+    for (const [o, dy] of [[o0, top], [o1, top], [o1, bottom], [o0, bottom]]) {
+      pos.push(p.x + p.nx * o, Math.max(0.03, p.h + dy), p.z + p.nz * o);
+    }
+  }
+  for (let i = 0; i < pts.length - 1; i++) {
+    for (let f = 0; f < 4; f++) {
+      const a = i * 4 + f, b = i * 4 + ((f + 1) % 4);
+      idx.push(a, b, a + 4, b, b + 4, a + 4);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  const flat = geo.toNonIndexed();
+  flat.computeVertexNormals();
+  const mesh = new THREE.Mesh(flat, mat);
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
+function signBoard(text) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#0b6b3a'; g.fillRect(0, 0, 512, 128);
+  g.fillStyle = '#fff'; g.font = 'bold 52px sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 256, 64);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), new THREE.MeshBasicMaterial({ map }));
+}
+
+export function createIskconBridge(scene, paths = []) {
+  const lines = paths.filter((p) => p.layer === 1 && p.name === 'ISKCON Flyover').map((p) => sample(p.q));
+  const std = (color, roughness = 0.85) =>
+    new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide });
+  const asphalt = std(0x3b4046), concrete = std(0xb9b4a8), barrier = std(0xe6e0d0);
+  const white = std(0xf4f1e8, 0.6), yellow = std(0xe3b94d, 0.6), steel = std(0x4e555b, 0.5);
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffe6a3 });
-  const lineMat = new THREE.MeshBasicMaterial({ color: 0xf4f1e8 });
+  const half = WIDTH / 2;
+  const piers = [], lamps = [];
 
-  // Underpass ground road & lane markings underneath the elevated span
-  const underpassRoad = new THREE.Mesh(
-    new THREE.PlaneGeometry(bridgeWidth * 1.05, deckHalfLen * 2),
-    underpassMat
-  );
-  underpassRoad.rotation.x = -Math.PI / 2;
-  underpassRoad.position.set(0, 0.04, 0);
-  underpassRoad.receiveShadow = true;
-  group.add(underpassRoad);
-
-  for (let z = -deckHalfLen + 10; z < deckHalfLen; z += 14) {
-    const uDash = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 5.5), lineMat);
-    uDash.rotation.x = -Math.PI / 2;
-    uDash.position.set(0, 0.055, z);
-    group.add(uDash);
-  }
-
-  // Flat elevated bridge deck
-  const deck = new THREE.Mesh(
-    new THREE.BoxGeometry(bridgeWidth, 0.7, deckHalfLen * 2),
-    deckMat
-  );
-  deck.position.set(0, deckHeight - 0.35, 0);
-  deck.castShadow = true;
-  deck.receiveShadow = true;
-  group.add(deck);
-
-  // Side barriers & center divider on elevated deck
-  for (const sx of [-bridgeWidth / 2 + 0.25, bridgeWidth / 2 - 0.25]) {
-    const barrier = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.95, deckHalfLen * 2),
-      barrierMat
-    );
-    barrier.position.set(sx, deckHeight + 0.45, 0);
-    barrier.castShadow = true;
-    group.add(barrier);
-  }
-  const centerDivider = new THREE.Mesh(
-    new THREE.BoxGeometry(0.32, 0.45, deckHalfLen * 2),
-    dividerMat
-  );
-  centerDivider.position.set(0, deckHeight + 0.22, 0);
-  group.add(centerDivider);
-
-  // Dashed lane markings on both carriageways of elevated deck
-  for (let z = -deckHalfLen + 8; z < deckHalfLen; z += 12) {
-    for (const lx of [-2.8, 2.8]) {
-      const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 4.8), lineMat);
-      dash.rotation.x = -Math.PI / 2;
-      dash.position.set(lx, deckHeight + 0.03, z);
-      group.add(dash);
+  for (const pts of lines) {
+    if (pts.length < 2) continue;
+    scene.add(ribbon(pts, -half, half, -0.8, 0.1, concrete));
+    scene.add(ribbon(pts, -half + 0.45, half - 0.45, 0.08, 0.14, asphalt));
+    for (const sx of [-1, 1]) {
+      scene.add(ribbon(pts, sx * half - 0.2, sx * half + 0.2, 0, 1.0, barrier));
+      scene.add(ribbon(pts, sx * 4.1 - 0.08, sx * 4.1 + 0.08, 0.14, 0.16, yellow));
+    }
+    for (let i = 0; i < pts.length - 1; i += 2) {
+      scene.add(ribbon(pts.slice(i, i + 2), -0.1, 0.1, 0.14, 0.17, white));
+    }
+    pts.forEach((p, i) => {
+      if (i % 5 === 0 && p.h > 2.5) piers.push(p);
+      if (i % 6 === 3) lamps.push(p);
+    });
+    if (typeof document !== 'undefined') {
+      const start = pts[0], next = pts[1];
+      const board = signBoard('ISKCON FLYOVER ↑');
+      board.material.side = THREE.FrontSide;
+      board.position.set(start.x + start.nx * (half + 3.5), 4, start.z + start.nz * (half + 3.5));
+      board.rotation.y = Math.atan2(start.x - next.x, start.z - next.z);
+      scene.add(board);
     }
   }
 
-  // Dual-arm streetlights along the flyover center divider
-  const poleGeo = new THREE.CylinderGeometry(0.08, 0.11, 4.6, 6);
-  const armGeo = new THREE.BoxGeometry(2.6, 0.08, 0.08);
-  const headGeo = new THREE.BoxGeometry(0.45, 0.12, 0.22);
-  for (let z = -deckHalfLen + 25; z <= deckHalfLen - 25; z += 36) {
-    const pole = new THREE.Mesh(poleGeo, poleMat);
-    pole.position.set(0, deckHeight + 2.3, z);
-    group.add(pole);
-    const arm = new THREE.Mesh(armGeo, poleMat);
-    arm.position.set(0, deckHeight + 4.55, z);
-    group.add(arm);
-    for (const hx of [-1.2, 1.2]) {
-      const lamp = new THREE.Mesh(headGeo, lampMat);
-      lamp.position.set(hx, deckHeight + 4.48, z);
-      group.add(lamp);
-    }
-  }
-
-  // Support piers with pier caps
-  const pierGeo = new THREE.CylinderGeometry(0.65, 0.8, deckHeight - 0.5, 10);
-  const capGeo = new THREE.BoxGeometry(bridgeWidth * 0.9, 0.6, 1.5);
-  for (const z of [-100, -50, 0, 50, 100]) {
-    for (const sx of [-3.8, 3.8]) {
-      const pier = new THREE.Mesh(pierGeo, pierMat);
-      pier.position.set(sx, (deckHeight - 0.5) / 2, z);
-      pier.castShadow = true;
-      group.add(pier);
-    }
-    const cap = new THREE.Mesh(capGeo, pierMat);
-    cap.position.set(0, deckHeight - 0.7, z);
-    group.add(cap);
-  }
-
-  // North & South approach ramps with guardrails & ground transition aprons
-  const rampHyp = Math.hypot(rampLen, deckHeight);
-  const rampSlope = Math.atan2(deckHeight, rampLen);
-  for (const dir of [-1, 1]) {
-    const ramp = new THREE.Mesh(
-      new THREE.BoxGeometry(bridgeWidth, 0.6, rampHyp),
-      deckMat
-    );
-    ramp.position.set(0, deckHeight / 2 - 0.3, dir * (deckHalfLen + rampLen / 2));
-    ramp.rotation.x = dir * rampSlope;
-    ramp.receiveShadow = true;
-    group.add(ramp);
-
-    // Ramp side safety barriers
-    for (const sx of [-bridgeWidth / 2 + 0.25, bridgeWidth / 2 - 0.25]) {
-      const rBar = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.85, rampHyp), barrierMat);
-      rBar.position.set(sx, deckHeight / 2 + 0.4, dir * (deckHalfLen + rampLen / 2));
-      rBar.rotation.x = dir * rampSlope;
-      group.add(rBar);
-    }
-
-    // Smooth ground apron at ramp foot so there is no gap
-    const apron = new THREE.Mesh(new THREE.PlaneGeometry(bridgeWidth, 8), deckMat);
-    apron.rotation.x = -Math.PI / 2;
-    apron.position.set(0, 0.05, dir * (deckHalfLen + rampLen + 3.5));
-    apron.receiveShadow = true;
-    group.add(apron);
-  }
-
-  /**
-   * Computes vehicle elevation Y based on world (x, z) and current elevation
-   * so vehicles approaching along the ramp climb onto the upper deck,
-   * while vehicles crossing underneath remain at ground level (y = 0).
-   */
-  function getElevationAt(worldX, worldZ, currentY = 0) {
-    const dx = worldX - centerX;
-    const dz = worldZ - centerZ;
-    const cos = Math.cos(-rotY);
-    const sin = Math.sin(-rotY);
-    const lx = dx * cos - dz * sin;
-    const lz = dx * sin + dz * cos;
-    if (Math.abs(lx) > bridgeWidth * 0.58) return 0;
-
-    const absZ = Math.abs(lz);
-    if (absZ <= deckHalfLen) {
-      return currentY > 2.0 ? deckHeight : 0;
-    }
-    if (absZ <= deckHalfLen + rampLen) {
-      const t = 1 - (absZ - deckHalfLen) / rampLen;
-      return Math.max(0, Math.min(deckHeight, t * deckHeight));
-    }
-    return 0;
-  }
-
-  return {
-    centerX,
-    centerZ,
-    getElevationAt,
+  const m = new THREE.Object3D();
+  const instance = (geo, mat, list, place) => {
+    if (!list.length) return;
+    const inst = new THREE.InstancedMesh(geo, mat, list.length);
+    list.forEach((p, i) => {
+      m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1);
+      place(p);
+      m.updateMatrix();
+      inst.setMatrixAt(i, m.matrix);
+    });
+    inst.castShadow = true;
+    inst.computeBoundingSphere();
+    scene.add(inst);
   };
+  instance(new THREE.CylinderGeometry(0.7, 0.85, 1, 10), concrete, piers, (p) => {
+    m.position.set(p.x, (p.h - 0.8) / 2, p.z);
+    m.scale.y = p.h - 0.8;
+  });
+  instance(new THREE.BoxGeometry(WIDTH * 0.85, 0.5, 1.6), concrete, piers, (p) => {
+    m.position.set(p.x, p.h - 1.0, p.z);
+    m.rotation.y = Math.atan2(-p.nz, p.nx);
+  });
+  const side = (p, o) => [p.x + p.nx * o, p.z + p.nz * o];
+  instance(new THREE.CylinderGeometry(0.08, 0.11, 4.5, 6), steel, lamps, (p) => {
+    const [x, z] = side(p, half - 0.1);
+    m.position.set(x, p.h + 2.25, z);
+  });
+  instance(new THREE.BoxGeometry(1.4, 0.15, 0.3), lampMat, lamps, (p) => {
+    const [x, z] = side(p, half - 0.7);
+    m.position.set(x, p.h + 4.5, z);
+    m.rotation.y = Math.atan2(-p.nz, p.nx);
+  });
+
+  // Height of the nearest carriageway asphalt top at (x,z), or null when outside deck
+  function surfaceAt(x, z) {
+    let best = null;
+    let bestD = (half + 0.8) * (half + 0.8);
+    for (const pts of lines) {
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+        const d = (x - a.x - dx * t) ** 2 + (z - a.z - dz * t) ** 2;
+        if (d < bestD) { bestD = d; best = a.h + (b.h - a.h) * t; }
+      }
+    }
+    return best !== null ? best + 0.14 : null;
+  }
+
+  // Climb smoothly along ramps and stay locked onto deck even at high speeds
+  function getElevationAt(x, z, currentY = 0) {
+    const h = surfaceAt(x, z);
+    if (h === null) return 0;
+    return Math.abs(h - currentY) < 2.8 ? h : 0;
+  }
+
+  return { getElevationAt, surfaceAt };
 }

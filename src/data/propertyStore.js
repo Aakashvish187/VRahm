@@ -171,6 +171,14 @@ export function createPropertyStore() {
           z: Number.isFinite(Number(r.localZ)) ? Number(r.localZ) : local.z,
           lat: hasCoords ? Number(r.lat) : 23.0387,
           lng: hasCoords ? Number(r.lng) : 72.5116,
+          parkingLat: Number.isFinite(Number(r.parkingLat)) ? Number(r.parkingLat) : null,
+          parkingLng: Number.isFinite(Number(r.parkingLng)) ? Number(r.parkingLng) : null,
+          ...(Number.isFinite(Number(r.parkingLat)) && Number.isFinite(Number(r.parkingLng))
+            ? (() => {
+                const pl = latLngToLocal(Number(r.parkingLat), Number(r.parkingLng));
+                return { parkingX: pl.x, parkingZ: pl.z };
+              })()
+            : {}),
         };
       });
   }
@@ -223,7 +231,7 @@ export function createPropertyStore() {
     return mergedVerified;
   }
 
-  function query({ search = '', locality = 'all', category = 'all', page = 1, pageSize = 4 } = {}) {
+  function query({ search = '', locality = 'all', category = 'all', bhk = 'all', budget = 'all', page = 1, pageSize = 4 } = {}) {
     const q = search.trim().toLowerCase();
     const filtered = projects.filter((p) => {
       if (locality !== 'all' && p.locality.toLowerCase() !== locality.toLowerCase()) return false;
@@ -235,6 +243,25 @@ export function createPropertyStore() {
         p.status.toLowerCase() !== category.toLowerCase()
       ) {
         return false;
+      }
+      if (bhk !== 'all') {
+        const cfg = String(p.configurations || '').toLowerCase();
+        if (bhk === '4 bhk') {
+          if (!/4\s*bhk|5\s*bhk|villa/i.test(cfg)) return false;
+        } else {
+          const num = bhk.charAt(0);
+          if (!cfg.includes(num)) return false;
+        }
+      }
+      if (budget !== 'all') {
+        // Only match verified/supplied numeric prices; never invent prices
+        if (p.startingPrice == null || p.startingPrice === '' || !Number.isFinite(Number(p.startingPrice))) {
+          return false;
+        }
+        const price = Number(p.startingPrice);
+        if (budget === 'under_1cr' && price >= 10000000) return false;
+        if (budget === '1cr_3cr' && (price < 10000000 || price > 30000000)) return false;
+        if (budget === 'above_3cr' && price <= 30000000) return false;
       }
       if (q) {
         const hay = `${p.name} ${p.builderName} ${p.locality} ${p.configurations} ${p.category}`.toLowerCase();

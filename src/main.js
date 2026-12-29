@@ -17,6 +17,7 @@ import { createMapLibreBridge } from './geo/mapLibreBridge.js';
 import { createPhotonSearch } from './geo/photonSearch.js';
 import { createOsrmRouter } from './geo/osrmRouter.js';
 import { createRoutePlanner } from './geo/routePlanner.js';
+import { createNavigationMinimap } from './geo/navigationMinimap.js';
 import { createPropertyStore } from './data/propertyStore.js';
 import { createCustomerStore } from './customer/customerStore.js';
 import { createCustomerAccountUI } from './ui/customerAccountUI.js';
@@ -38,6 +39,7 @@ import { createQualityManager } from './performance/QualityManager.js';
 import { createOnboarding } from './ui/Onboarding.js';
 import { createPedestrianSystem } from './entities/pedestrians.js';
 import { createAhmedabadProps } from './world/ahmedabadProps.js';
+import { createIskconShowcase } from './world/iskconShowcase.js';
 import { createPlayerAvatar } from './entities/playerAvatar.js';
 import { createCharacterSelectUI } from './ui/characterSelectUI.js';
 import { createProgressionManager } from './gameplay/progressionManager.js';
@@ -106,7 +108,8 @@ async function init() {
     const qualityManager = createQualityManager({ renderer, sunLight });
     qualityManager.apply(settingsStore.get().graphics || qualityManager.detectRecommended());
     const city = buildCity(cityScene, data, osmMeta);
-    const iskconBridge = createIskconBridge(cityScene);
+    const iskconBridge = createIskconBridge(cityScene, city.paths);
+    const iskconShowcase = createIskconShowcase(cityScene, city.paths, city.solid);
     const ahmedabadProps = createAhmedabadProps(cityScene, city.paths, city.solid);
     const timeOfDay = createTimeOfDayManager({
       scene: cityScene,
@@ -141,7 +144,8 @@ async function init() {
       city.nodes,
       player.pool,
       signals,
-      city.solid
+      city.solid,
+      iskconBridge
     );
     traffic.setDensity(settingsStore.get().traffic);
     const pedestrians = createPedestrianSystem(cityScene, city.paths, city.solid);
@@ -165,8 +169,25 @@ async function init() {
       cityScene,
       city.paths,
       city.nodes,
-      data.t || []
+      data.t || [],
+      iskconBridge
     );
+    const navMinimap = createNavigationMinimap($('mob-minimap-canvas'), city.paths);
+    const mobMinimapModeBtn = $('mob-minimap-mode');
+    if (mobMinimapModeBtn) {
+      mobMinimapModeBtn.onclick = (e) => {
+        e.stopPropagation();
+        const isNorth = navMinimap.toggleNorthUp();
+        mobMinimapModeBtn.textContent = isNorth ? 'N↑' : 'HDG';
+      };
+    }
+    const mobMinimapWrap = $('mob-minimap-wrap');
+    if (mobMinimapWrap) {
+      mobMinimapWrap.onclick = () => {
+        $('geo-drawer').hidden = false;
+        setTimeout(() => mapLibre.resize(), 80);
+      };
+    }
     const mapLibre = createMapLibreBridge($('gps-map-box'));
     const photonSearch = createPhotonSearch();
     const osrmRouter = createOsrmRouter();
@@ -415,7 +436,7 @@ async function init() {
           showFeedback('Stop the car before exiting!', 'warn');
           return;
         }
-        avatar.exitVehicle();
+        avatar.exitVehicle(city.solid);
         $('btn-toggle-car').textContent = 'Enter Car (F)';
         $('touch-exit-btn').textContent = 'ENTER';
         showFeedback('On Foot: WASD to walk, F near Swift to enter', 'info');
@@ -690,7 +711,9 @@ async function init() {
         if (preview.playable && !missionManager.getActiveMission()) {
           activePropertyDest = dest;
           activePropertyParked = false;
-          parking.activate(dest.x, dest.z, 0);
+          const px = Number.isFinite(dest.parkingX) ? dest.parkingX : dest.x;
+          const pz = Number.isFinite(dest.parkingZ) ? dest.parkingZ : dest.z;
+          parking.activate(px, pz, 0);
         }
         if (preview.playable) {
           trackEvent({ eventType: 'navigation_started', propertyId: dest.id || dest.name, builderId: dest.builderId, locality: dest.locality });
@@ -723,7 +746,9 @@ async function init() {
         if (preview.playable && !missionManager.getActiveMission()) {
           activePropertyDest = dest;
           activePropertyParked = false;
-          parking.activate(dest.x, dest.z, 0);
+          const px = Number.isFinite(dest.parkingX) ? dest.parkingX : dest.x;
+          const pz = Number.isFinite(dest.parkingZ) ? dest.parkingZ : dest.z;
+          parking.activate(px, pz, 0);
         }
         setLegacyMode('drive');
       },
@@ -734,26 +759,35 @@ async function init() {
     if (homeCustBtn) homeCustBtn.onclick = () => customerUI.open('account');
 
     mobileShell = createMobileShell({
+      radioManager,
       onEnterCity: () => enterFreeDrive(false),
+      onExitToMenu: () => {
+        syncGameplayUI(false, false);
+        screens.showHome();
+      },
+      onRestartPosition: () => player.reset(),
       onOpenProperties: () => propUI.openDiscovery(),
       onOpenSearch: () => {
         $('geo-drawer').hidden = false;
         setTimeout(() => mapLibre.resize(), 80);
       },
       onOpenGarage: () => $('home-garage').click(),
-      onOpenAccount: () => customerUI.open('account'),
-      onOpenRadio: () => $('btn-radio').click(),
       onOpenSettings: () => $('home-settings').click(),
       onOpenMapSheet: () => {
         $('geo-drawer').hidden = false;
         setTimeout(() => mapLibre.resize(), 80);
       },
       onSwitchCamera: () => switchCamera(),
-      onToggleSky: () => $('btn-sky').click(),
-      onToggleDrift: () => $('btn-drift').click(),
-      onToggleVehicle: () => toggleVehicleSeat(),
-      onPause: () => togglePause(true),
-      onSetQuality: (q) => qualityManager.apply(q),
+      onPauseGame: () => {
+        gsm.setState(GAME_STATES.PAUSED, { returnTo: gsm.getState() });
+        audio.updateEngine(0, false);
+        radioManager.pauseForGame();
+      },
+      onResumeGame: () => {
+        const target = missionManager.getActiveMission() ? GAME_STATES.PLAYING : GAME_STATES.FREE_DRIVE;
+        gsm.setState(target);
+        radioManager.resumeFromGame();
+      },
     });
     const modalCustBtn = $('btn-open-customer-account');
     if (modalCustBtn) {
@@ -1122,6 +1156,7 @@ async function init() {
           player.mesh.userData.lastSpeedKmh = state.speedKmh;
           const elevY = iskconBridge.getElevationAt(state.position.x, state.position.z, state.y || 0);
           player.setElevation(elevY);
+          player.mesh.position.y = elevY;
 
           policeAI.update(dt, now, state, {
             enforcementEnabled: drivingRules.getRuleMode() !== 'FREE_DRIVE',
@@ -1170,6 +1205,9 @@ async function init() {
           }
 
           camSys.update(dt, player.mesh, state.anchors, state.speedKmh, city.solid);
+          // Hide seated minifigure head when in first-person Cockpit camera
+          const seatAnchor = player.mesh.children.find((c) => c !== player.mesh.children[0] && c.scale.x < 0.8);
+          if (seatAnchor) seatAnchor.visible = avatar.isInVehicle() && camSys.getMode().id !== 'dashboard';
           hud.update(state, camSys.getMode().label);
           mobileShell?.updateHud({
             speedKmh: state.speedKmh,
@@ -1189,6 +1227,17 @@ async function init() {
           const prog = routePlanner.getProgress(state.position, state.angle);
           const turnBanner = $('gps-turn-banner');
           if (prog) {
+            navMinimap.update(state.position, state.angle, prog.activePoints, prog.closestIdx, prog.destPos);
+            const bucket = prog.arrived ? 'arrived' : prog.distToTurn <= 60 ? '50' : prog.distToTurn <= 120 ? '100' : 'far';
+            const voiceKey = `${prog.nextTurn}:${bucket}`;
+            if (window.__vaLastNavVoice !== voiceKey) {
+              window.__vaLastNavVoice = voiceKey;
+              if (prog.arrived) {
+                voiceNav.speak(`You have arrived at ${prog.name}.`, { priority: 'high' });
+              } else if (bucket === '50' || bucket === '100') {
+                voiceNav.speak(`${prog.nextTurn} in ${prog.distToTurn} meters.`, { priority: 'normal' });
+              }
+            }
             if (prog.offRoute && !prog.arrived) {
               const dest = routePlanner.getActiveDestination();
               if (dest) {
@@ -1215,6 +1264,7 @@ async function init() {
                 : `${prog.nextTurn} (${prog.distToTurn}m) • ~${prog.etaMinutes}m`,
             });
           } else {
+            navMinimap.update(state.position, state.angle, [], 0, null);
             $('hud-route').hidden = true;
             if (turnBanner) turnBanner.hidden = true;
             mobileShell?.updateHud({
@@ -1245,8 +1295,9 @@ async function init() {
           const proxToast = $('proximity-toast');
           if (activePropertyDest && activePropertyParked) {
             proxToast.hidden = false;
-            $('proximity-text').textContent = `Parking Successful at ${activePropertyDest.name}`;
-            $('btn-proximity-explore').textContent = 'VISIT PROPERTY';
+            $('proximity-text').textContent = `ARRIVED & PARKED at ${activePropertyDest.name}`;
+            $('btn-proximity-explore').textContent = 'EXPLORE PROPERTY';
+            routePlanner.clearRoute?.();
             $('btn-proximity-explore').onclick = () => {
               missionManager.markPropertyInspected();
               const matched = propertyStore.getAll().find(
@@ -1289,13 +1340,17 @@ async function init() {
               activePropertyDest = null;
               parking.deactivate();
             };
-          } else if (nearProp && state.speedKmh <= 5) {
+          } else if (nearProp && state.speedKmh <= 2 && !activePropertyDest) {
             proxToast.hidden = false;
-            $('proximity-text').textContent = `Parked near ${nearProp.name}`;
-            $('btn-proximity-explore').textContent = 'VISIT PROPERTY';
+            $('proximity-text').textContent = `Near ${nearProp.name} — Park to Visit`;
+            $('btn-proximity-explore').textContent = 'PARK & VISIT';
             $('btn-proximity-explore').onclick = () => {
-              missionManager.markPropertyInspected();
-              propUI.openShowcase(nearProp);
+              activePropertyDest = nearProp;
+              activePropertyParked = false;
+              const px = Number.isFinite(nearProp.parkingX) ? nearProp.parkingX : nearProp.x;
+              const pz = Number.isFinite(nearProp.parkingZ) ? nearProp.parkingZ : nearProp.z;
+              parking.activate(px, pz, 0);
+              proxToast.hidden = true;
             };
           } else {
             proxToast.hidden = true;

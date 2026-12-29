@@ -174,11 +174,37 @@ export function createGameScreens({
     tick();
   }
 
+  let garageCat = 'all';
+
   function renderGarage() {
     const p = progression.get();
     const grid = document.getElementById('garage-grid');
+    const catTabs = document.getElementById('garage-cat-tabs');
     grid.innerHTML = '';
     document.getElementById('garage-credits').textContent = `Credits: ${p.credits}`;
+
+    if (catTabs) {
+      const cats = [
+        ['all', 'All'],
+        ['Hatchback', 'Hatchbacks'],
+        ['Sedan', 'Sedans'],
+        ['Sports Car', 'Sports Cars'],
+        ['SUV', 'SUVs'],
+        ['other', 'Other Vehicles'],
+      ];
+      catTabs.innerHTML = cats
+        .map(
+          ([k, lbl]) =>
+            `<button class="mini-btn ${garageCat === k ? '' : 'secondary'}" data-gcat="${k}" style="width:auto;padding:4px 9px;font-size:11px">${lbl}</button>`
+        )
+        .join('');
+      catTabs.querySelectorAll('[data-gcat]').forEach((b) => {
+        b.onclick = () => {
+          garageCat = b.dataset.gcat;
+          renderGarage();
+        };
+      });
+    }
 
     const activeGv = GARAGE_VEHICLES.find((x) => x.id === p.selectedVehicle) || GARAGE_VEHICLES[0];
     showGaragePreview(activeGv, p.selectedColor);
@@ -190,7 +216,14 @@ export function createGameScreens({
       onStartFreeDrive();
     };
 
-    for (const gv of GARAGE_VEHICLES) {
+    const filteredVehicles = GARAGE_VEHICLES.filter((gv) => {
+      if (garageCat === 'all') return true;
+      const cat = VEHICLE_PROFILES[gv.id]?.category || '';
+      if (garageCat === 'other') return !['Hatchback', 'Sedan', 'Sports Car', 'SUV'].includes(cat);
+      return cat === garageCat;
+    });
+
+    for (const gv of filteredVehicles) {
       const prof = VEHICLE_PROFILES[gv.id];
       const selected = p.selectedVehicle === gv.id;
       const card = document.createElement('div');

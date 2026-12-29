@@ -139,8 +139,8 @@ export function createInputManager(callbacks = {}) {
     };
     wheelEl.onpointermove = (e) => {
       if (!dragging) return;
-      const delta = (startX - e.clientX) / 55;
-      wheelSteer = Math.max(-1, Math.min(1, delta));
+      const raw = (startX - e.clientX) / 55;
+      wheelSteer = Math.abs(raw) < 0.08 ? 0 : Math.max(-1, Math.min(1, raw));
       wheelEl.style.transform = `rotate(${-wheelSteer * 110}deg)`;
     };
     const endDrag = () => {

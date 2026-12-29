@@ -31,7 +31,9 @@ export function createTrafficInfrastructure(scene, paths, nodes) {
   const selectedPoints = [];
 
   // Find major intersections where >= 3 segments meet on roads with w >= 10
-  for (const [key, entries] of Object.entries(nodes)) {
+  const distSqOf = (key) => key.split(',').reduce((sum, v) => sum + v * v, 0);
+  const ordered = Object.entries(nodes).sort((a, b) => distSqOf(a[0]) - distSqOf(b[0]));
+  for (const [key, entries] of ordered) {
     const majorEntries = entries.filter(([p]) => p.w >= 10);
     if (majorEntries.length < 2 || entries.length < 3) continue;
 
@@ -48,11 +50,12 @@ export function createTrafficInfrastructure(scene, paths, nodes) {
       z,
       timer: Math.random() * 30,
       cycle: 30, // 0..12 NS green, 12..15 NS yellow, 15..27 EW green, 27..30 EW yellow
+      off: Math.min(12, Math.max(...majorEntries.map(([p]) => p.w)) / 2 + 1.2),
       nsLights: [],
       ewLights: [],
       lastPlayerPenalty: -999,
     });
-    if (selectedPoints.length >= 22) break;
+    if (selectedPoints.length >= 30) break;
   }
 
   // Shared materials & geometries for signal poles and zebra crossings
@@ -61,33 +64,55 @@ export function createTrafficInfrastructure(scene, paths, nodes) {
   const whitePaintMat = new THREE.MeshBasicMaterial({ color: 0xf2efe6 });
   const dividerMat = new THREE.MeshStandardMaterial({ color: 0xd0c9b8, roughness: 0.85 });
 
-  const poleGeo = new THREE.CylinderGeometry(0.1, 0.13, 5.2, 6);
-  const boxGeo = new THREE.BoxGeometry(0.42, 1.15, 0.36);
-  const lampGeo = new THREE.SphereGeometry(0.11, 8, 8);
+  const poleGeo = new THREE.CylinderGeometry(0.12, 0.16, 6.2, 8);
+  const boxGeo = new THREE.BoxGeometry(0.6, 1.7, 0.4);
+  const lampGeo = new THREE.SphereGeometry(0.2, 12, 10);
+  const timerGeo = new THREE.PlaneGeometry(0.8, 0.8);
+
+  function makeTimer() {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return { canvas, map, shown: '', mat: new THREE.MeshBasicMaterial({ map }) };
+  }
+
+  function drawTimer(timer, state, secs) {
+    const label = `${state}${secs}`;
+    if (timer.shown === label) return;
+    timer.shown = label;
+    const g = timer.canvas.getContext('2d');
+    g.fillStyle = '#111';
+    g.fillRect(0, 0, 64, 64);
+    g.fillStyle = { red: '#ff4444', yellow: '#ffc425', green: '#2ee66b' }[state];
+    g.font = 'bold 44px monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(String(secs).padStart(2, '0'), 32, 34);
+    timer.map.needsUpdate = true;
+  }
 
   const greenOn = new THREE.MeshBasicMaterial({ color: 0x2ee66b });
   const yellowOn = new THREE.MeshBasicMaterial({ color: 0xffc425 });
   const redOn = new THREE.MeshBasicMaterial({ color: 0xff3333 });
   const lampOff = new THREE.MeshBasicMaterial({ color: 0x25282c });
 
-  function buildSignalPole(x, z, rotY) {
+  // Pole stands on the roadside; its arm (local +x) holds the signal head over the road
+  function buildSignalPole(x, z, rotY, reach, timer) {
     const g = new THREE.Group();
-    const pole = new THREE.Mesh(poleGeo, poleMat);
-    pole.position.y = 2.6;
-    g.add(pole);
-
-    const housing = new THREE.Mesh(boxGeo, housingMat);
-    housing.position.y = 5.0;
-    g.add(housing);
-
-    const rLamp = new THREE.Mesh(lampGeo, lampOff);
-    rLamp.position.set(0, 5.34, 0.18);
-    const yLamp = new THREE.Mesh(lampGeo, lampOff);
-    yLamp.position.set(0, 5.0, 0.18);
-    const gLamp = new THREE.Mesh(lampGeo, lampOff);
-    gLamp.position.set(0, 4.66, 0.18);
-    g.add(rLamp, yLamp, gLamp);
-
+    const add = (geo, mat, px, py, pz) => {
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(px, py, pz);
+      g.add(mesh);
+      return mesh;
+    };
+    add(poleGeo, poleMat, 0, 3.1, 0);
+    add(new THREE.BoxGeometry(reach, 0.14, 0.14), poleMat, reach / 2, 6.1, 0);
+    add(boxGeo, housingMat, reach, 5.3, 0);
+    const rLamp = add(lampGeo, lampOff, reach, 5.82, 0.18);
+    const yLamp = add(lampGeo, lampOff, reach, 5.3, 0.18);
+    const gLamp = add(lampGeo, lampOff, reach, 4.78, 0.18);
+    add(timerGeo, timer.mat, reach - 0.8, 5.3, 0.21);
     g.position.set(x, 0, z);
     g.rotation.y = rotY;
     scene.add(g);
@@ -96,17 +121,19 @@ export function createTrafficInfrastructure(scene, paths, nodes) {
 
   // Build 3D signals, stop lines, and zebra crossings at each selected junction
   for (const junc of junctions.values()) {
-    // 4 corner signal poles facing incoming traffic
-    const corners = [
-      { dx: 8, dz: 8, rot: Math.PI, axis: 'ns' },
-      { dx: -8, dz: -8, rot: 0, axis: 'ns' },
-      { dx: 8, dz: -8, rot: -Math.PI / 2, axis: 'ew' },
-      { dx: -8, dz: 8, rot: Math.PI / 2, axis: 'ew' },
-    ];
-    for (const c of corners) {
-      const lamps = buildSignalPole(junc.x + c.dx, junc.z + c.dz, c.rot);
-      if (c.axis === 'ns') junc.nsLights.push(lamps);
-      else junc.ewLights.push(lamps);
+    // One pole per approach, on the left kerb, facing the incoming driver
+    junc.nsTimer = makeTimer();
+    junc.ewTimer = makeTimer();
+    const o = junc.off;
+    const reach = o * 0.6;
+    for (const [hx, hz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
+      // (hx, hz) is the travel direction; left of travel is (hz, -hx)
+      const x = junc.x + hx * -o + hz * o;
+      const z = junc.z + hz * -o - hx * o;
+      const rot = Math.atan2(-hx, -hz);
+      const isNS = hz !== 0;
+      const lamps = buildSignalPole(x, z, rot, reach, isNS ? junc.nsTimer : junc.ewTimer);
+      (isNS ? junc.nsLights : junc.ewLights).push(lamps);
     }
 
     // Zebra pedestrian crossing & stop lines on arms
@@ -246,6 +273,12 @@ export function createTrafficInfrastructure(scene, paths, nodes) {
       const ewState = getAxisState(junc, 1, 0);
       for (const l of junc.nsLights) applyLampColor(l, nsState);
       for (const l of junc.ewLights) applyLampColor(l, ewState);
+
+      // Seconds until each axis changes colour
+      const t = junc.timer;
+      const left = (ends) => Math.ceil(ends.find((e) => e > t) - t);
+      drawTimer(junc.nsTimer, nsState, left([12, 15, 30]));
+      drawTimer(junc.ewTimer, ewState, left([15, 27, 30]));
     }
   }
 

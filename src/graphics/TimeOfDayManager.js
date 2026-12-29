@@ -58,8 +58,42 @@ export function createTimeOfDayManager({ scene, sunLight, cityMaterials }) {
   let mode = 'afternoon';
   let cycleTime = 1; // 0..4
   const tmpColor = new THREE.Color();
+  const zenithColor = new THREE.Color();
   const cA = new THREE.Color();
   const cB = new THREE.Color();
+
+  // Lightweight procedural sky gradient dome (horizon to zenith)
+  const skyUniforms = {
+    topColor: { value: new THREE.Color(0x6ba2d4) },
+    bottomColor: { value: new THREE.Color(0xc8dce8) },
+  };
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(3200, 16, 12),
+    new THREE.ShaderMaterial({
+      uniforms: skyUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor;
+        uniform vec3 bottomColor;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = normalize(vWorldPos).y;
+          float f = pow(max(h, 0.0), 0.55);
+          gl_FragColor = vec4(mix(bottomColor, topColor, f), 1.0);
+        }
+      `,
+    })
+  );
+  scene.add(skyDome);
 
   function setMode(nextMode) {
     if (nextMode === 'dynamic' || PRESETS[nextMode]) {
@@ -73,6 +107,10 @@ export function createTimeOfDayManager({ scene, sunLight, cityMaterials }) {
     tmpColor.copy(cA).lerp(cB, t);
     scene.background.copy(tmpColor);
     if (scene.fog) scene.fog.color.copy(tmpColor);
+    skyUniforms.bottomColor.value.copy(tmpColor);
+    const nightFactor = THREE.MathUtils.lerp(pA.nightFactor, pB.nightFactor, t);
+    zenithColor.setHex(nightFactor > 0.5 ? 0x070d18 : pA === PRESETS.evening || pB === PRESETS.evening ? 0x4b5f8a : 0x5c96cc);
+    skyUniforms.topColor.value.copy(tmpColor).lerp(zenithColor, 0.65);
 
     cA.setHex(pA.sunColor);
     cB.setHex(pB.sunColor);
@@ -89,7 +127,6 @@ export function createTimeOfDayManager({ scene, sunLight, cityMaterials }) {
       hemiLight.intensity = THREE.MathUtils.lerp(pA.hemiIntensity, pB.hemiIntensity, t);
     }
 
-    const nightFactor = THREE.MathUtils.lerp(pA.nightFactor, pB.nightFactor, t);
     if (cityMaterials) {
       if (cityMaterials.lampGlow) {
         cA.setHex(0x888476);
