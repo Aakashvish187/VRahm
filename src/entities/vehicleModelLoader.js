@@ -54,12 +54,21 @@ export function normalizeVehicleClone(sourceObj, targetLength, castShadow = true
     const frontNode =
       obj.getObjectByName('frontLampGlass') ||
       obj.getObjectByName('frontLamp') ||
+      obj.getObjectByName('Bdy_emit_2_0') ||
       obj.getObjectByName('Bdy_emit 2_0');
+    const rearNode =
+      obj.getObjectByName('Bdy_Rear_Light_0') ||
+      obj.getObjectByName('Bdy_Rear Light_0');
     if (frontNode) {
       const fBox = new THREE.Box3().setFromObject(frontNode);
       const fCenter = new THREE.Vector3();
       fBox.getCenter(fCenter);
       if (fCenter.z < 0) obj.rotation.y += Math.PI;
+    } else if (rearNode) {
+      const rBox = new THREE.Box3().setFromObject(rearNode);
+      const rCenter = new THREE.Vector3();
+      rBox.getCenter(rCenter);
+      if (rCenter.z > 0) obj.rotation.y += Math.PI;
     }
   }
 
