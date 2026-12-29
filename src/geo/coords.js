@@ -13,15 +13,31 @@ const METERS_PER_DEG_LAT = 110742;
 const METERS_PER_DEG_LNG = 111320 * Math.cos((ORIGIN_LAT * Math.PI) / 180);
 
 /**
- * Playable OSM road network bounds in local meters (from bodakdev.json).
- * Note: z = -osmY, so osmY [-1952..2756] maps to z [-2756..1952].
+ * Playable OSM road network bounds in local meters (bodakdev.json + vrahm_map expansion).
+ * Note: z = -osmY, so osmY [-1952..2756] maps to z [-2756..1952], extended East to 4400m
+ * for Vastrapur, Drive-In, Gujarat University, and CEPT University.
  */
 export const PLAYABLE_BOUNDS = {
   minX: -3702,
-  maxX: 3023,
+  maxX: 4400,
   minZ: -2756,
   maxZ: 1952,
 };
+
+/**
+ * Converts vrahm_city_kit local coordinates (xk, zk) to VRAHM world coordinates (x, z)
+ * using WGS84 (lat, lon) as the shared geographic reference.
+ */
+export function kitToVrahm(xk, zk, kitOrigin) {
+  const lat0 = kitOrigin?.lat ?? 23.04;
+  const lon0 = kitOrigin?.lon ?? 72.51;
+  const ml = kitOrigin?.mPerDegLat ?? 110744.6;
+  const mo = kitOrigin?.mPerDegLon ?? 102492.3;
+  const lat = lat0 - zk / ml;
+  const lng = lon0 + xk / mo;
+  const v = latLngToLocal(lat, lng);
+  return { x: v.x, z: v.z, lat, lng };
+}
 
 /**
  * Converts local Three.js world coordinates (x, z, y) to { lat, lng, alt }.

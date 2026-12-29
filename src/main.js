@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createEngine } from './core/engine.js';
 import { createCameraSystem } from './core/cameraSystem.js';
 import { buildCity } from './world/cityBuilder.js';
+import { createCityExpansion } from './world/cityExpansion.js';
 import { createAhmedabadLandmarks3D } from './world/ahmedabadLandmarks3D.js';
 import { createTrafficInfrastructure } from './world/trafficSignals.js';
 import { createPlayerCar } from './entities/playerCar.js';
@@ -230,12 +231,24 @@ async function init() {
 
     const flatTour = createFlatTour();
     let satelliteGreens = null;
+    let cityExpansion = null;
     createSatelliteGreens(cityScene)
       .then((sg) => {
         satelliteGreens = sg;
       })
       .catch((err) => console.warn('[SatelliteGreens] init error:', err));
-    const worldSolid = (x, z) => city.solid(x, z) || Boolean(satelliteGreens?.hits(x, z));
+    createCityExpansion(cityScene, { existingOsmMeta: osmMeta, city })
+      .then((ce) => {
+        cityExpansion = ce;
+        destinationRegistry?.setExpandedPlaces(ce.places);
+        $('hud-stats').textContent =
+          `${city.stats.buildings + ce.buildings.length} buildings • ${city.stats.roads + ce.expandedPaths.length} roads • ${ce.places.length} places`;
+      })
+      .catch((err) => console.warn('[CityExpansion] init error:', err));
+    const worldSolid = (x, z) =>
+      city.solid(x, z) ||
+      Boolean(satelliteGreens?.hits(x, z)) ||
+      Boolean(cityExpansion?.solid(x, z));
     const hud = createDrivingHud();
     const routePlanner = createRoutePlanner(
       cityScene,
@@ -1294,9 +1307,14 @@ async function init() {
         }
       }
 
-      const bldgHit = raycaster.intersectObjects(city.buildingMeshes, false)[0];
+      const bldgHit = raycaster.intersectObjects(
+        [...city.buildingMeshes, ...(cityExpansion?.getMeshes?.() || [])],
+        false
+      )[0];
       if (bldgHit) {
-        const rec = city.findBuildingAt(bldgHit.point.x, bldgHit.point.z);
+        const rec =
+          city.findBuildingAt(bldgHit.point.x, bldgHit.point.z) ||
+          cityExpansion?.findBuildingAt(bldgHit.point.x, bldgHit.point.z);
         if (rec) {
           properties.highlightBuilding(rec);
           propUI.showBuildingIntelligence(rec, city.findNearbyPois(rec.cx, rec.cz, 90));
@@ -1461,7 +1479,8 @@ async function init() {
           });
           $('gear-btn-rev')?.classList.toggle('active', state.gear === 'R');
           const bridgeY = iskconBridge.getElevationAt(state.position.x, state.position.z, state.y || 0);
-          const elevY = Math.max(bridgeY, 0.08);
+          const expY = cityExpansion?.getElevationAt(state.position.x, state.position.z, state.y || 0) || 0;
+          const elevY = Math.max(bridgeY, expY, 0.08);
           player.setElevation(elevY);
           player.mesh.position.y = elevY;
           const wState = weatherSystem.getState();

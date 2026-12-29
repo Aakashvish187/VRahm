@@ -145,9 +145,50 @@ function writeJson(key, val) {
   }
 }
 
+const OSM_KIND_TO_CATEGORY = {
+  mall: 'Shopping Malls',
+  supermarket: 'Shopping Malls',
+  retail: 'Shopping & Commercial',
+  commercial: 'Shopping & Commercial',
+  hospital: 'Hospitals',
+  clinic: 'Hospitals',
+  doctors: 'Hospitals',
+  blood_bank: 'Hospitals',
+  university: 'Colleges & Universities',
+  college: 'Colleges & Universities',
+  school: 'Colleges & Universities',
+  library: 'Colleges & Universities',
+  hotel: 'Hotels',
+  restaurant: 'Restaurants & Cafes',
+  cafe: 'Restaurants & Cafes',
+  fast_food: 'Restaurants & Cafes',
+  bakery: 'Restaurants & Cafes',
+  tea: 'Restaurants & Cafes',
+  park: 'Parks & Gardens',
+  garden: 'Parks & Gardens',
+  water: 'Parks & Gardens',
+  place_of_worship: 'Temples',
+  museum: 'Museums & Art',
+  gallery: 'Museums & Art',
+  arts_centre: 'Museums & Art',
+  artwork: 'Museums & Art',
+  cinema: 'Cinemas',
+  theatre: 'Cinemas',
+  train_station: 'Transport',
+  parking: 'Transport',
+  public: 'Public Buildings',
+  police: 'Public Buildings',
+  fire_station: 'Public Buildings',
+};
+
 export function createDestinationRegistry(propertyStore = null) {
   let history = readJson(HISTORY_KEY, []);
   let savedIds = new Set(readJson(SAVED_KEY, []));
+  let expandedPlaces = [];
+
+  function setExpandedPlaces(places = []) {
+    expandedPlaces = Array.isArray(places) ? places : [];
+  }
 
   function getAllDestinations() {
     const landmarkRecords = AHMEDABAD_LANDMARKS.map((lm) => {
@@ -206,7 +247,38 @@ export function createDestinationRegistry(propertyStore = null) {
       };
     });
 
-    return [...landmarkRecords, ...props];
+    const baseList = [...landmarkRecords, ...props];
+    const extraPlaces = [];
+    for (const ep of expandedPlaces) {
+      const dup = baseList.some(
+        (d) =>
+          (d.name && ep.name && d.name.toLowerCase() === ep.name.toLowerCase()) ||
+          Math.hypot((d.x || 0) - ep.x, (d.z || 0) - ep.z) < 42
+      );
+      if (dup) continue;
+      extraPlaces.push({
+        id: ep.id,
+        name: ep.name,
+        locality: 'West Ahmedabad (Expanded)',
+        category: OSM_KIND_TO_CATEGORY[ep.kind] || 'Mapped Places',
+        description: `${ep.name} (${ep.kind.replace(/_/g, ' ')}) mapped from OpenStreetMap (ODbL).`,
+        lat: ep.lat,
+        lng: ep.lng,
+        x: ep.x,
+        z: ep.z,
+        arrivalRadius: 38,
+        destinationType: 'osm_place',
+        playable3D: true,
+        landmarkModelRef: null,
+        images: [],
+        officialWebsite: null,
+        informationSource: 'OpenStreetMap (ODbL)',
+        verificationStatus: 'OpenStreetMap Place',
+        hasInteractive3D: false,
+      });
+    }
+
+    return [...baseList, ...extraPlaces];
   }
 
   function getById(id) {
@@ -255,6 +327,7 @@ export function createDestinationRegistry(propertyStore = null) {
 
   return {
     getAllDestinations,
+    setExpandedPlaces,
     getById,
     recordArrival,
     toggleSaved,
