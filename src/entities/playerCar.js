@@ -165,6 +165,7 @@ export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColo
     setTransmissionMode: (m) => physics.setTransmissionMode(m),
     setAutoGear: (g) => physics.setAutoGear(g),
     getAutoGear: () => physics.getAutoGear(),
+    setReverseGear: () => physics.setReverseGear(),
     setDriftMode: (d) => physics.setDriftMode(d),
     shiftUp: () => physics.shiftUp(),
     shiftDown: () => physics.shiftDown(),

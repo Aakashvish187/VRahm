@@ -4,18 +4,14 @@ export const CAMERA_MODES = [
   { id: 'chase', label: 'Chase' },
   { id: 'close', label: 'Close' },
   { id: 'dashboard', label: 'Cockpit' },
-  { id: 'cinematic', label: 'Cinematic' },
-  { id: 'orbit', label: 'Orbit' },
 ];
 
 /**
- * Smooth damped 5-mode driving camera controller:
- * Chase, Close, Cockpit, Cinematic Follow, and Exterior Orbit.
+ * Consistent third-person rear chase camera (with Close & Cockpit options),
+ * smooth damping, centered vehicle tracking, and building collision pull-in.
  */
 export function createCameraSystem(camera) {
   let modeIndex = 0;
-  let orbitAngle = 0.65;
-  let cinTime = 0;
   const currentPos = new THREE.Vector3();
   const currentLook = new THREE.Vector3();
   const desiredPos = new THREE.Vector3();
@@ -56,40 +52,6 @@ export function createCameraSystem(camera) {
     if (modeId === 'dashboard' && anchors) {
       desiredPos.copy(anchors.dashboardPos).applyMatrix4(carMesh.matrixWorld);
       desiredLook.copy(anchors.dashboardLook).applyMatrix4(carMesh.matrixWorld);
-      return;
-    }
-
-    if (modeId === 'orbit') {
-      orbitAngle += dt * 0.45;
-      const r = 7.4;
-      const totalAng = ang + orbitAngle;
-      desiredPos.set(pos.x - Math.sin(totalAng) * r, pos.y + 2.75, pos.z - Math.cos(totalAng) * r);
-      desiredLook.set(pos.x, pos.y + 1.05, pos.z);
-      if (Math.abs(camera.fov - 56) > 0.05) {
-        camera.fov += (56 - camera.fov) * 0.08;
-        camera.updateProjectionMatrix();
-      }
-      return;
-    }
-
-    if (modeId === 'cinematic') {
-      cinTime += dt;
-      const sway = Math.sin(cinTime * 0.55) * 1.9;
-      const dist = 7.2 + Math.min(2.2, speedKmh * 0.025);
-      const height = 1.85;
-      const rightX = cosA;
-      const rightZ = -sinA;
-      desiredPos.set(
-        pos.x - sinA * dist + rightX * sway,
-        pos.y + height,
-        pos.z - cosA * dist + rightZ * sway
-      );
-      desiredLook.set(pos.x + sinA * 5.2, pos.y + 1.0, pos.z + cosA * 5.2);
-      const targetFov = 54 + Math.min(12, speedKmh * 0.12);
-      if (Math.abs(camera.fov - targetFov) > 0.05) {
-        camera.fov += (targetFov - camera.fov) * 0.08;
-        camera.updateProjectionMatrix();
-      }
       return;
     }
 

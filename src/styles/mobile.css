@@ -498,9 +498,12 @@ body.is-mobile .virtual-wheel {
   width: 136px;
   height: 136px;
   border-radius: 50%;
-  background: transparent;
-  box-shadow: none;
-  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.6));
+  border: none !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  filter: none !important;
 }
 
 body.is-mobile .wheel-img {
@@ -528,7 +531,7 @@ body.is-mobile .wheel-horn-btn {
 }
 
 body.is-mobile .wheel-horn-btn.active {
-  background: radial-gradient(circle, rgba(232, 195, 106, 0.28), transparent 70%);
+  background: transparent;
   transform: translate(-50%, -50%) scale(0.92);
 }
 
@@ -736,4 +739,83 @@ body.is-mobile .easy-horn-btn {
   width: 48px !important;
   height: 48px !important;
   font-size: 18px !important;
+}
+
+/* Modern Digital Instrument Cluster & 6-Speed Manual Gear Bar (R / - / +) */
+body.is-mobile #mob-speedo.digital-cluster {
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px 12px 6px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(16, 20, 26, 0.9), rgba(10, 13, 18, 0.86));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  min-width: 196px;
+}
+
+.dc-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+
+.dc-speed-box {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+}
+
+.dc-vitals {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.15;
+}
+
+.dc-vital {
+  font-size: 9px;
+  font-weight: 700;
+  color: #aeb7c0;
+  letter-spacing: 0.04em;
+}
+
+.dc-vital.warn {
+  color: #f87171;
+}
+
+.dc-warns {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding-top: 1px;
+}
+
+body.is-mobile .mob-gear-bar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 6px;
+  background: rgba(14, 17, 22, 0.84);
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+body.is-mobile .mob-gear-bar button {
+  min-width: 42px;
+  height: 36px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(34, 40, 48, 0.85);
+  color: #eef2f6;
+  font-size: 15px;
+  font-weight: 800;
+  padding: 0;
+}
+
+body.is-mobile .mob-gear-bar button.active {
+  background: #d94848;
+  border-color: #fca5a5;
+  color: #fff;
 }

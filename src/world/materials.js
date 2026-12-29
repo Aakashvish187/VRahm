@@ -19,13 +19,17 @@ function makeCanvasTexture(size, drawFn, repeatX = 1, repeatY = 1) {
  * for roads, sidewalks, buildings, greenery, and water.
  */
 export function createCityMaterials() {
-  const asphaltTex = makeCanvasTexture(256, (ctx, s) => {
-    ctx.fillStyle = '#3a4046';
+  const asphaltTex = makeCanvasTexture(512, (ctx, s) => {
+    ctx.fillStyle = '#33383e';
     ctx.fillRect(0, 0, s, s);
-    for (let i = 0; i < 2400; i++) {
+    // Subtle dark tyre-track wear bands
+    ctx.fillStyle = 'rgba(22, 25, 29, 0.25)';
+    ctx.fillRect(s * 0.18, 0, s * 0.16, s);
+    ctx.fillRect(s * 0.66, 0, s * 0.16, s);
+    for (let i = 0; i < 4200; i++) {
       const x = Math.random() * s;
       const y = Math.random() * s;
-      const v = 48 + ((Math.random() * 24) | 0);
+      const v = 42 + ((Math.random() * 28) | 0);
       ctx.fillStyle = `rgb(${v},${v + 2},${v + 4})`;
       ctx.fillRect(x, y, 2, 2);
     }
@@ -188,6 +192,21 @@ export function createCityMaterials() {
       color: 0x8f8a7e,
       roughness: 0.92,
       metalness: 0.05,
+    }),
+    divider: new THREE.MeshStandardMaterial({
+      color: 0xd8b43c,
+      roughness: 0.85,
+      metalness: 0.05,
+    }),
+    waterTank: new THREE.MeshStandardMaterial({
+      color: 0x2f86b8,
+      roughness: 0.55,
+      metalness: 0.1,
+    }),
+    podium: new THREE.MeshStandardMaterial({
+      color: 0x3f464e,
+      roughness: 0.72,
+      metalness: 0.18,
     }),
   };
 }

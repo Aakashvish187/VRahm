@@ -172,18 +172,39 @@ export function buildCity(scene, data, osmMeta = null) {
           pushToChunk(swGeo, 'sidewalk', 0, midX, -midY);
         }
 
-        // Dashed center markings
-        const dashStep = 9;
-        const dashLen = 4;
-        const count = Math.floor(segLen / dashStep);
-        for (let d = 0; d < count; d++) {
-          const t = (d + 0.5) / Math.max(1, count);
-          const lx = p0.x + dx * t;
-          const ly = p0.y + dy * t;
-          const dashGeo = new THREE.PlaneGeometry(dashLen, 0.22);
-          dashGeo.rotateZ(angle);
-          dashGeo.translate(lx, ly, 0);
-          pushToChunk(dashGeo, 'laneMarking', y + 0.015, lx, -ly);
+        // Dashed center markings (or raised divider on wide arterial roads >= 16m)
+        if (w >= 16 && segLen >= 18 && !rm?.bridge) {
+          const divGeo = new THREE.BoxGeometry(Math.max(4, segLen - 8), 0.36, 0.24);
+          divGeo.rotateZ(angle);
+          divGeo.translate(midX, midY, 0.12);
+          pushToChunk(divGeo, 'divider', 0, midX, -midY);
+        } else {
+          const dashStep = 9;
+          const dashLen = 4;
+          const count = Math.floor(segLen / dashStep);
+          for (let d = 0; d < count; d++) {
+            const t = (d + 0.5) / Math.max(1, count);
+            const lx = p0.x + dx * t;
+            const ly = p0.y + dy * t;
+            const dashGeo = new THREE.PlaneGeometry(dashLen, 0.22);
+            dashGeo.rotateZ(angle);
+            dashGeo.translate(lx, ly, 0);
+            pushToChunk(dashGeo, 'laneMarking', y + 0.015, lx, -ly);
+          }
+        }
+
+        // Zebra crossing + stop line near major arterial intersections
+        if (w >= 14 && segLen >= 24 && !rm?.bridge) {
+          const zx = p1.x - (dx / segLen) * 5.2;
+          const zy = p1.y - (dy / segLen) * 5.2;
+          const stripeCount = Math.max(4, Math.floor((w - 2) / 1.4));
+          for (let s = 0; s < stripeCount; s++) {
+            const lat = (s - (stripeCount - 1) / 2) * 1.25;
+            const stripeGeo = new THREE.PlaneGeometry(2.6, 0.55);
+            stripeGeo.rotateZ(angle);
+            stripeGeo.translate(zx + nx * lat, zy + ny * lat, 0);
+            pushToChunk(stripeGeo, 'laneMarking', y + 0.018, zx, -zy);
+          }
         }
 
         // Streetlights & roadside trees every ~45m (skip on elevated bridge ways)
@@ -263,6 +284,22 @@ export function buildCity(scene, data, osmMeta = null) {
       const roofGeo = new THREE.BoxGeometry(rw, 0.7, rd);
       roofGeo.translate(cx, h + 0.35, cz);
       pushToChunk(roofGeo, 'rooftop', 0, cx, cz);
+
+      // Indian apartment overhead water tank on residential roofs >= 9m
+      if (h >= 9 && !bm?.office && idx % 2 === 0) {
+        const tankGeo = new THREE.CylinderGeometry(0.85, 0.85, 1.35, 8);
+        tankGeo.rotateX(Math.PI / 2);
+        tankGeo.translate(cx + rw * 0.28, -(cz - rd * 0.22), h + 1.35);
+        pushToChunk(tankGeo, 'waterTank', 0, cx, cz);
+      }
+    }
+    // Ground-floor commercial podium trim on shops/amenities/towers
+    if ((bm?.shop || bm?.amenity || (h >= 14 && idx % 3 === 0)) && maxX - minX > 5 && maxZ - minZ > 5) {
+      const pw = Math.min(26, (maxX - minX) * 0.88);
+      const pd = Math.min(26, (maxZ - minZ) * 0.88);
+      const podGeo = new THREE.BoxGeometry(pw, pd, 3.2);
+      podGeo.translate(cx, -cz, 1.6);
+      pushToChunk(podGeo, 'podium', 0, cx, cz);
     }
     const record = {
       idx,
@@ -307,6 +344,9 @@ export function buildCity(scene, data, osmMeta = null) {
     building_6: { mat: mats.buildings[6], cast: true, receive: true },
     building_7: { mat: mats.buildings[7], cast: true, receive: true },
     rooftop: { mat: mats.rooftop, cast: false, receive: true },
+    divider: { mat: mats.divider, cast: false, receive: true },
+    waterTank: { mat: mats.waterTank, cast: false, receive: true },
+    podium: { mat: mats.podium, cast: false, receive: true },
   };
 
   for (const chunk of chunks.values()) {

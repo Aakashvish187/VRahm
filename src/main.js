@@ -5,6 +5,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createEngine } from './core/engine.js';
 import { createCameraSystem } from './core/cameraSystem.js';
 import { buildCity } from './world/cityBuilder.js';
+import { createAhmedabadLandmarks3D } from './world/ahmedabadLandmarks3D.js';
 import { createTrafficInfrastructure } from './world/trafficSignals.js';
 import { createPlayerCar } from './entities/playerCar.js';
 import { createTrafficSystem } from './entities/traffic.js';
@@ -110,6 +111,7 @@ async function init() {
     const qualityManager = createQualityManager({ renderer, sunLight });
     qualityManager.apply(settingsStore.get().graphics || qualityManager.detectRecommended());
     const city = buildCity(cityScene, data, osmMeta);
+    const landmarks3D = createAhmedabadLandmarks3D(cityScene, city.solid);
     const iskconBridge = createIskconBridge(cityScene, city.paths);
     const iskconShowcase = createIskconShowcase(cityScene, city.paths, city.solid);
     const ahmedabadProps = createAhmedabadProps(cityScene, city.paths, city.solid);
@@ -511,7 +513,7 @@ async function init() {
       }
     });
 
-    const cockpitIndicators = createCockpitIndicators($('mob-cockpit-indicators'));
+    const cockpitIndicators = createCockpitIndicators($('mob-cluster-warns'));
     const sigClick = (m) => {
       audio.unlock();
       currentIndicator = currentIndicator === m ? null : m;
@@ -533,18 +535,23 @@ async function init() {
         showFeedback(`Headlights: ${next.toUpperCase()}`, 'info');
       };
     }
-    document.querySelectorAll('#mob-prnd-bar [data-prnd]').forEach((btn) => {
-      btn.onclick = () => {
-        const g = btn.dataset.prnd;
-        if (!player.setAutoGear(g)) {
-          showFeedback('Slow down before shifting to ' + g, 'warn');
-          return;
+    if ($('gear-btn-rev')) {
+      $('gear-btn-rev').onclick = () => {
+        if (!player.setReverseGear()) {
+          showFeedback('Slow down before engaging Reverse (R)', 'warn');
         }
-        document.querySelectorAll('#mob-prnd-bar [data-prnd]').forEach((b) =>
-          b.classList.toggle('active', b === btn)
-        );
       };
-    });
+    }
+    if ($('gear-btn-down')) {
+      $('gear-btn-down').onclick = () => {
+        player.shiftDown();
+      };
+    }
+    if ($('gear-btn-up')) {
+      $('gear-btn-up').onclick = () => {
+        player.shiftUp();
+      };
+    }
 
     function syncControlModeUI() {
       const cs = input.getControlSettings();
@@ -1286,11 +1293,12 @@ async function init() {
             handbrake: inp.handbrake,
             braking: state.braking,
             speedKmh: state.speedKmh,
-            drifting: state.drifting,
             redlineWarning: state.redlineWarning,
             collided: state.collided,
-            parkedGear: state.parkedGear,
+            fuel: state.fuel,
+            engineTempC: state.engineTempC,
           });
+          $('gear-btn-rev')?.classList.toggle('active', state.gear === 'R');
           const elevY = iskconBridge.getElevationAt(state.position.x, state.position.z, state.y || 0);
           player.setElevation(elevY);
           player.mesh.position.y = elevY;

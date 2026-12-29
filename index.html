@@ -549,15 +549,21 @@
       <button id="mob-ext-exit" class="secondary">Exit Car</button>
     </div>
 
-    <!-- Compact Top-Center Speedometer & Cockpit Indicators -->
-    <div id="mob-speedo" hidden>
-      <div class="mob-speedo-main">
-        <span id="mob-spd-val" class="mob-spd-val">0</span>
-        <span class="mob-spd-unit">KM/H</span>
-        <span id="mob-spd-gear" class="mob-spd-gear">N</span>
-        <div class="mob-rpm-track"><div id="mob-rpm-fill" class="mob-rpm-fill"></div></div>
+    <!-- Modern Digital Instrument Cluster -->
+    <div id="mob-speedo" class="digital-cluster" hidden>
+      <div class="dc-row-main">
+        <div class="dc-speed-box">
+          <span id="mob-spd-val" class="mob-spd-val">0</span>
+          <span class="mob-spd-unit">KM/H</span>
+        </div>
+        <span id="mob-spd-gear" class="mob-spd-gear">1</span>
+        <div class="dc-vitals">
+          <span id="dc-fuel" class="dc-vital">FUEL 100%</span>
+          <span id="dc-temp" class="dc-vital">TEMP 86°C</span>
+        </div>
       </div>
-      <div id="mob-cockpit-indicators" class="mob-ind-strip" aria-label="Dashboard Indicators"></div>
+      <div class="mob-rpm-track"><div id="mob-rpm-fill" class="mob-rpm-fill"></div></div>
+      <div id="mob-cluster-warns" class="dc-warns" aria-label="Essential Warnings"></div>
     </div>
 
     <!-- Collapsed GPS Turn Pill -->
@@ -634,11 +640,10 @@
       </div>
     </div>
     <div class="touch-right">
-      <div id="mob-prnd-bar" class="mob-prnd-bar" aria-label="Gear Selector">
-        <button type="button" data-prnd="P">P</button>
-        <button type="button" data-prnd="R">R</button>
-        <button type="button" data-prnd="N" class="active">N</button>
-        <button type="button" data-prnd="D">D</button>
+      <div id="mob-gear-bar" class="mob-gear-bar" aria-label="6-Speed Manual Gear Selector">
+        <button id="gear-btn-rev" type="button" data-gear="R" aria-label="Reverse Gear">R</button>
+        <button id="gear-btn-down" type="button" data-gear="-" aria-label="Downshift">−</button>
+        <button id="gear-btn-up" type="button" data-gear="+" aria-label="Upshift">+</button>
       </div>
       <div class="touch-aux">
         <button id="touch-exit-btn" class="aux-btn" aria-label="Exit or Enter Car">EXIT</button>
@@ -853,11 +858,9 @@
         </label>
         <label>Default Camera
           <select id="set-camera">
-            <option value="chase">Third-Person Chase</option>
-            <option value="close">Close Chase</option>
+            <option value="chase">Third-Person Rear Chase</option>
+            <option value="close">Close Rear Chase</option>
             <option value="dashboard">First-Person Cockpit</option>
-            <option value="cinematic">Cinematic Follow</option>
-            <option value="orbit">Exterior Orbit</option>
           </select>
         </label>
         <label style="display:flex;align-items:center;gap:8px"><input id="set-skip-intro" type="checkbox"> Skip Mission Intro</label>

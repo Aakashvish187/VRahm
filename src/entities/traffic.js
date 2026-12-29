@@ -119,6 +119,11 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
     const dir = o.n - o.i;
     const opts = (nodes[`${b.x},${b.y}`] || []).filter(([np, ni]) => {
       if (np === o.p) return false;
+      // Prevent jumping between elevated flyover (layer=1) and ground road (layer=0) mid-span
+      if (np.layer !== o.p.layer) {
+        const atRampEnd = (at === 0 || at === o.p.q.length - 1) && (ni === 0 || ni === np.q.length - 1);
+        if (!atRampEnd) return false;
+      }
       // Respect one-way paths: only enter if not at the end of a oneway segment
       if (np.oneway && ni >= np.q.length - 1) return false;
       return true;
@@ -215,9 +220,17 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
         continue;
       }
 
-      let desiredSpeed = o.targetSpeed;
+      // Road-class speed limit (SG Highway faster, residential streets slower)
+      const roadSpeedScale = o.p.w >= 16 ? 1.15 : o.p.w >= 11 ? 1.0 : o.p.w >= 9 ? 0.78 : 0.58;
+      let desiredSpeed = o.targetSpeed * roadSpeedScale;
       let wantOvertake = false;
       let yieldForEmergency = false;
+
+      // Smooth intersection cornering slowdown near road segment end
+      const distToNode = (1 - o.t) * o.segLen;
+      if (distToNode < 14 && o.p.w < 16) {
+        desiredSpeed = Math.min(desiredSpeed, 6.5);
+      }
 
       // Distance left to the stop line of a red/yellow signal ahead (looks past short segments)
       let stopGap = Infinity;
@@ -263,6 +276,7 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
           if (!cell) continue;
           for (const other of cell) {
             if (other === o) continue;
+            if (other.p.layer !== o.p.layer) continue;
             if (other.dx * o.dx + other.dz * o.dz < 0.65) continue;
             const vx = other.x - o.x;
             const vz = other.z - o.z;

@@ -68,9 +68,9 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     return { onRoad, bestSeg, bestProjX, bestProjZ };
   }
 
-  let transmissionMode = 'AUTO'; // 'AUTO' | 'MANUAL'
-  let autoGearLock = 'D'; // 'P' | 'R' | 'N' | 'D'
-  let manualGearIndex = 1; // 1..gearRatios.length, 0=N, -1=R
+  let transmissionMode = 'MANUAL'; // 'MANUAL' (6-speed + R) | 'AUTO'
+  let autoGearLock = 'D';
+  let manualGearIndex = 1; // 1..6 forward, -1=R
   let driftMode = false;
   let currentElevationY = 0;
   let smoothThrottle = 0;
@@ -87,14 +87,15 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     pitch: 0,
     roll: 0,
     heave: 0,
-    gear: 'N',
-    gearIndex: 0,
-    transmissionMode: 'AUTO',
+    gear: '1',
+    gearIndex: 1,
+    transmissionMode: 'MANUAL',
     driftMode: false,
     drifting: false,
     rpm: profile.idleRpm || 850,
     redlineWarning: false,
     fuel: 100,
+    engineTempC: 84,
     braking: false,
     reversing: false,
     offRoad: false,
@@ -125,13 +126,37 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
   }
 
   function shiftUp() {
-    if (transmissionMode !== 'MANUAL') return;
-    manualGearIndex = Math.min(profile.gearRatios.length, manualGearIndex + 1);
+    if (transmissionMode !== 'MANUAL') return false;
+    if (manualGearIndex === -1) {
+      if (state.forwardSpeed < -1.2) return false; // Slow down before leaving R
+      manualGearIndex = 1;
+      return true;
+    }
+    if (manualGearIndex >= profile.gearRatios.length) return false;
+    manualGearIndex += 1;
+    return true;
   }
 
   function shiftDown() {
-    if (transmissionMode !== 'MANUAL') return;
-    manualGearIndex = Math.max(-1, manualGearIndex - 1);
+    if (transmissionMode !== 'MANUAL') return false;
+    if (manualGearIndex <= 1) return false; // Reverse only via R
+    const nextIdx = manualGearIndex - 1;
+    const speedAbs = Math.abs(state.forwardSpeed);
+    const wheelRpm = (speedAbs / (2 * Math.PI * profile.wheelRadius)) * 60;
+    const estRpm = wheelRpm * profile.gearRatios[nextIdx - 1] * profile.finalDrive;
+    if (estRpm > (profile.maxRpm || 6800) * 1.04) return false; // RPM over-rev guard
+    manualGearIndex = nextIdx;
+    return true;
+  }
+
+  function setReverseGear() {
+    if (state.forwardSpeed > 1.2) return false; // Block R while moving forward > 4 km/h
+    if (transmissionMode !== 'MANUAL') {
+      autoGearLock = autoGearLock === 'R' ? 'D' : 'R';
+      return true;
+    }
+    manualGearIndex = manualGearIndex === -1 ? 1 : -1;
+    return true;
   }
 
   function resetToRoad() {
@@ -394,8 +419,10 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     }
     state.redlineWarning = state.rpm >= (profile.redlineRpm || 6200);
 
-    // Gentle simulated fuel usage
+    // Gentle simulated fuel usage & engine thermal dynamics
     state.fuel = Math.max(5, state.fuel - (0.002 + throttle * 0.008) * dt);
+    const targetTemp = 86 + (state.rpm / (profile.maxRpm || 6800)) * 16 + (state.redlineWarning ? 6 : 0);
+    state.engineTempC += (targetTemp - state.engineTempC) * Math.min(1, 0.25 * dt);
 
     return {
       ...state,
@@ -432,6 +459,7 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     setTransmissionMode,
     setAutoGear,
     getAutoGear: () => autoGearLock,
+    setReverseGear,
     setDriftMode,
     shiftUp,
     shiftDown,

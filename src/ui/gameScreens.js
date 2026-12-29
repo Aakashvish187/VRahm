@@ -8,13 +8,13 @@ import {
 import { ACHIEVEMENT_DEFS } from '../gameplay/progressionManager.js';
 
 const GARAGE_VEHICLES = [
-  { id: 'hatchback', label: 'Maruti Suzuki Swift', cost: 0, topKmh: 117, speed: 72, accel: 78, handling: 88, braking: 85, gearbox: '5-Speed Auto / Manual' },
-  { id: 'sedan', label: 'Honda City (2017)', cost: 0, topKmh: 135, speed: 84, accel: 80, handling: 84, braking: 82, gearbox: '5-Speed Auto / Manual' },
-  { id: 'suv', label: 'Compact SUV', cost: 0, topKmh: 122, speed: 76, accel: 74, handling: 76, braking: 78, gearbox: '5-Speed Auto / Manual' },
-  { id: 'defender', label: 'Land Rover Defender 110', cost: 0, topKmh: 250, speed: 98, accel: 86, handling: 78, braking: 84, gearbox: '6-Speed Auto / Manual' },
-  { id: 'sports', label: 'Lamborghini Aventador', cost: 0, topKmh: 200, speed: 100, accel: 96, handling: 92, braking: 95, gearbox: '6-Speed Auto / Manual' },
-  { id: 'auto', label: 'Ahmedabad CNG Auto', cost: 0, topKmh: 60, speed: 46, accel: 68, handling: 92, braking: 80, gearbox: '4-Speed Auto / Manual' },
-  { id: 'motorcycle', label: 'Commuter 125cc', cost: 0, topKmh: 95, speed: 68, accel: 94, handling: 90, braking: 86, gearbox: '5-Speed Auto / Manual' },
+  { id: 'hatchback', label: 'Maruti Suzuki Swift', cost: 0, topKmh: 200, speed: 88, accel: 82, handling: 88, braking: 85, gearbox: '6-Speed Manual' },
+  { id: 'sedan', label: 'Honda City (2017)', cost: 0, topKmh: 200, speed: 90, accel: 84, handling: 86, braking: 84, gearbox: '6-Speed Manual' },
+  { id: 'suv', label: 'Compact SUV', cost: 0, topKmh: 200, speed: 86, accel: 80, handling: 78, braking: 80, gearbox: '6-Speed Manual' },
+  { id: 'defender', label: 'Land Rover Defender 110', cost: 0, topKmh: 200, speed: 92, accel: 86, handling: 80, braking: 84, gearbox: '6-Speed Manual' },
+  { id: 'sports', label: 'Lamborghini Aventador', cost: 0, topKmh: 200, speed: 100, accel: 96, handling: 92, braking: 95, gearbox: '6-Speed Manual' },
+  { id: 'auto', label: 'Ahmedabad CNG Auto', cost: 0, topKmh: 200, speed: 80, accel: 74, handling: 92, braking: 80, gearbox: '6-Speed Manual' },
+  { id: 'motorcycle', label: 'Commuter 125cc', cost: 0, topKmh: 200, speed: 90, accel: 94, handling: 90, braking: 86, gearbox: '6-Speed Manual' },
 ];
 
 const PAINT_SWATCHES = [

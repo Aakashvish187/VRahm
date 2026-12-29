@@ -9,8 +9,17 @@ export function createEngine() {
     antialias: true,
     powerPreference: 'high-performance',
   });
+  function getViewportSize() {
+    const vv = window.visualViewport;
+    return {
+      w: Math.max(1, Math.round(vv ? vv.width : window.innerWidth)),
+      h: Math.max(1, Math.round(vv ? vv.height : window.innerHeight)),
+    };
+  }
+
+  const initSize = getViewportSize();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(initSize.w, initSize.h, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -19,23 +28,15 @@ export function createEngine() {
 
   const camera = new THREE.PerspectiveCamera(
     60,
-    window.innerWidth / window.innerHeight,
+    initSize.w / initSize.h,
     0.2,
     4500
   );
 
-  function getViewportSize() {
-    const vv = window.visualViewport;
-    return {
-      w: Math.round(vv ? vv.width : window.innerWidth),
-      h: Math.round(vv ? vv.height : window.innerHeight),
-    };
-  }
-
   function handleResize() {
     const { w, h } = getViewportSize();
     if (!w || !h) return;
-    renderer.setSize(w, h);
+    renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
