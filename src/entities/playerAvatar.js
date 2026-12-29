@@ -84,13 +84,13 @@ export function createPlayerAvatar(scene, playerCar) {
     syncVisibility();
   }
 
-  function enterVehicle() {
+  function enterVehicle(forceSnap = false) {
     if (inVehicle) return false;
     const dist = Math.hypot(
       walkGroup.position.x - playerCar.mesh.position.x,
       walkGroup.position.z - playerCar.mesh.position.z
     );
-    if (dist > 5.0) return false;
+    if (!forceSnap && dist > 9.5) return false;
     inVehicle = true;
     syncVisibility();
     return true;

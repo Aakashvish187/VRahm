@@ -435,7 +435,7 @@ async function init() {
     $('touch-gear-up').onclick = () => player.shiftUp();
     $('touch-gear-down').onclick = () => player.shiftDown();
 
-    function toggleVehicleSeat() {
+    function toggleVehicleSeat(forceMobileSnap = false) {
       if (legacyViewMode !== 'drive' || !gsm.isDrivingActive()) return;
       if (avatar.isInVehicle()) {
         if (Math.abs(player.mesh.userData?.lastSpeedKmh || 0) > 8) {
@@ -445,19 +445,31 @@ async function init() {
         avatar.exitVehicle(city.solid);
         $('btn-toggle-car').textContent = 'Enter Car (F)';
         $('touch-exit-btn').textContent = 'ENTER';
-        showFeedback('On Foot: WASD to walk, F near Swift to enter', 'info');
+        if ($('mob-ext-exit')) $('mob-ext-exit').textContent = 'Enter Car';
+        if ($('mob-enter-car-btn')) $('mob-enter-car-btn').hidden = false;
+        showFeedback('On Foot: Tap ENTER CAR to get back in!', 'info');
       } else {
-        if (avatar.enterVehicle()) {
+        if (avatar.enterVehicle(forceMobileSnap)) {
           $('btn-toggle-car').textContent = 'Exit Car (F)';
           $('touch-exit-btn').textContent = 'EXIT';
+          if ($('mob-ext-exit')) $('mob-ext-exit').textContent = 'Exit Car';
+          if ($('mob-enter-car-btn')) $('mob-enter-car-btn').hidden = true;
           camSys.snapToCar(player.mesh, player.anchors);
         } else {
-          showFeedback('Walk closer to the Swift to enter!', 'warn');
+          showFeedback('Walk closer to the car to enter!', 'warn');
         }
       }
     }
-    $('btn-toggle-car').onclick = toggleVehicleSeat;
-    $('touch-exit-btn').onclick = toggleVehicleSeat;
+    $('btn-toggle-car').onclick = () => toggleVehicleSeat(false);
+    $('touch-exit-btn').onclick = () => toggleVehicleSeat(true);
+    if ($('mob-enter-car-btn')) {
+      const enterTap = (e) => {
+        if (e.cancelable) e.preventDefault();
+        toggleVehicleSeat(true);
+      };
+      $('mob-enter-car-btn').addEventListener('touchstart', enterTap, { passive: false });
+      $('mob-enter-car-btn').onclick = enterTap;
+    }
 
     const input = createInputManager({
       onCamera: switchCamera,
@@ -533,23 +545,26 @@ async function init() {
         showFeedback(`Headlights: ${next.toUpperCase()}`, 'info');
       };
     }
-    if ($('gear-btn-rev')) {
-      $('gear-btn-rev').onclick = () => {
-        if (!player.setReverseGear()) {
-          showFeedback('Slow down before engaging Reverse (R)', 'warn');
-        }
+    const bindGearTap = (el, fn) => {
+      if (!el) return;
+      let lastTap = 0;
+      const fire = (e) => {
+        if (e?.cancelable) e.preventDefault();
+        const nowTap = performance.now();
+        if (nowTap - lastTap < 160) return;
+        lastTap = nowTap;
+        fn();
       };
-    }
-    if ($('gear-btn-down')) {
-      $('gear-btn-down').onclick = () => {
-        player.shiftDown();
-      };
-    }
-    if ($('gear-btn-up')) {
-      $('gear-btn-up').onclick = () => {
-        player.shiftUp();
-      };
-    }
+      el.addEventListener('touchstart', fire, { passive: false });
+      el.addEventListener('click', fire);
+    };
+    bindGearTap($('gear-btn-rev'), () => {
+      if (!player.setReverseGear()) {
+        showFeedback('Slow down before engaging Reverse (R)', 'warn');
+      }
+    });
+    bindGearTap($('gear-btn-down'), () => player.shiftDown());
+    bindGearTap($('gear-btn-up'), () => player.shiftUp());
 
     function syncControlModeUI() {
       const cs = input.getControlSettings();

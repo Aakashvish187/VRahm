@@ -8,8 +8,8 @@ const PRESETS = {
   medium: {
     maxDpr: 1.25,
     shadows: true,
-    chunkRadius: 1150,
-    label: 'Medium (Balanced)',
+    chunkRadius: 950,
+    label: 'Medium (PS3 Balanced 60fps)',
   },
   high: {
     maxDpr: 1.5,
@@ -44,8 +44,8 @@ export function createQualityManager({ renderer, sunLight }) {
   function detectRecommended() {
     const mem = navigator.deviceMemory || 4;
     const isSmall = window.innerWidth < 768;
-    if (mem <= 2 || isSmall) return 'low';
-    if (mem <= 4) return 'medium';
+    if (mem <= 2) return 'low';
+    if (isSmall || mem <= 4) return 'medium';
     return 'high';
   }
 

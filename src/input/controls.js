@@ -152,8 +152,9 @@ export function createInputManager(callbacks = {}) {
     btn.onpointercancel = release;
   });
 
-  // Realistic 350-degree (-175° to +175°) Virtual Steering Wheel with angular tracking & natural spring return
+  // Realistic 350-degree (-175° to +175°) Virtual Steering Wheel with smooth exponential response
   let wheelSteer = 0;
+  let smoothedWheelSteer = 0;
   let wheelAngleDeg = 0;
   let wheelDragging = false;
   const wheelEl = document.getElementById('virtual-wheel');
@@ -305,8 +306,14 @@ export function createInputManager(callbacks = {}) {
       const keyTurn = (keys.l | 0) - (keys.r | 0);
       let turn = keyTurn;
       if (keyTurn === 0) {
-        if (settings.mobileMode === 'wheel') turn = wheelSteer;
-        else if (settings.mobileMode === 'gyro' && gyroEnabled) turn = gyroSteer;
+        if (settings.mobileMode === 'wheel') {
+          const curved = Math.sign(wheelSteer) * Math.pow(Math.abs(wheelSteer), 1.3);
+          smoothedWheelSteer += (curved - smoothedWheelSteer) * 0.28;
+          if (!wheelDragging && Math.abs(smoothedWheelSteer) < 0.01) smoothedWheelSteer = 0;
+          turn = smoothedWheelSteer;
+        } else if (settings.mobileMode === 'gyro' && gyroEnabled) {
+          turn = gyroSteer;
+        }
       }
       return {
         go: (keys.u | 0) - (keys.d | 0),

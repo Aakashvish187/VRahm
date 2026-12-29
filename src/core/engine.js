@@ -55,8 +55,10 @@ export function createEngine() {
   const sunLight = new THREE.DirectionalLight(0xfff5e4, 1.35);
   sunLight.position.set(160, 260, 110);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.width = 2048;
-  sunLight.shadow.mapSize.height = 2048;
+  const isMobileScreen = Math.min(initSize.w, initSize.h) < 600;
+  const shadowSize = isMobileScreen ? 1024 : 2048;
+  sunLight.shadow.mapSize.width = shadowSize;
+  sunLight.shadow.mapSize.height = shadowSize;
   sunLight.shadow.camera.near = 20;
   sunLight.shadow.camera.far = 900;
   const shadowExtent = 180;

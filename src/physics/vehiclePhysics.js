@@ -144,13 +144,18 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     const speedAbs = Math.abs(state.forwardSpeed);
     const wheelRpm = (speedAbs / (2 * Math.PI * profile.wheelRadius)) * 60;
     const estRpm = wheelRpm * profile.gearRatios[nextIdx - 1] * profile.finalDrive;
-    if (estRpm > (profile.maxRpm || 6800) * 1.04) return false; // RPM over-rev guard
+    if (estRpm > (profile.maxRpm || 6800) * 1.45) return false; // Protect against extreme over-rev
     manualGearIndex = nextIdx;
     return true;
   }
 
   function setReverseGear() {
-    if (state.forwardSpeed > 1.2) return false; // Block R while moving forward > 4 km/h
+    if (state.forwardSpeed > 3.2) return false; // Block R while moving forward > 11.5 km/h
+    if (state.forwardSpeed > 0) {
+      state.vx *= 0.15;
+      state.vz *= 0.15;
+      state.forwardSpeed = 0;
+    }
     if (transmissionMode !== 'MANUAL') {
       autoGearLock = autoGearLock === 'R' ? 'D' : 'R';
       return true;
@@ -318,12 +323,12 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     }
     vForward = Math.max(-profile.maxSpeedReverse, Math.min(profile.maxSpeedForward, vForward));
 
-    // Speed-dependent steering with natural caster self-centering
+    // Speed-dependent steering with smooth turn-in and natural caster self-centering
     const maxSteerAtSpeed =
       profile.maxSteerAngle / (1 + speedAbs * profile.steerSpeedFactor);
     const targetSteer = steerInput * maxSteerAtSpeed;
-    const selfCenterRate = 6.5 + Math.min(6.0, speedAbs * 0.28);
-    const steerRate = steerInput !== 0 ? 6.2 : selfCenterRate;
+    const selfCenterRate = 5.8 + Math.min(5.0, speedAbs * 0.24);
+    const steerRate = steerInput !== 0 ? 4.8 : selfCenterRate;
     state.steerAngle += (targetSteer - state.steerAngle) * Math.min(1, steerRate * dt);
 
     // Bicycle-model yaw rate
