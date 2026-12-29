@@ -375,9 +375,7 @@ async function init() {
         propUI.openDiscovery();
       },
       onSelectCamera: (camId) => {
-        while (camSys.getMode().id !== camId) {
-          camSys.cycleMode();
-        }
+        camSys.setMode(camId);
         $('hud-cam-label').textContent = camSys.getMode().label;
       },
       onTimeOfDayChange: (mode) => timeOfDay.setMode(mode),

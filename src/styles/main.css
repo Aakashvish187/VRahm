@@ -28,7 +28,7 @@ body {
 }
 
 #app,
-canvas {
+body > canvas {
   position: fixed;
   inset: 0;
   width: 100vw !important;
