@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { createPlayerVehicleModel } from './vehicleModels.js';
 import { createVehiclePhysics } from '../physics/vehiclePhysics.js';
+import { attachVehicleContactShadow, updateBodyShadowHeight } from './contactShadow.js';
+import { createVehicleParticles } from '../graphics/particles/VehicleParticles.js';
 
 /**
  * Coordinates the player's 3D vehicle model, physics state,
@@ -24,23 +26,24 @@ export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColo
 
   let physics = createVehiclePhysics(profileId, startPos, startAngle, paths);
 
-  // Pooled tire smoke particles for Drift Mode / Handbrake
-  const smokeGeo = new THREE.SphereGeometry(0.28, 6, 6);
-  const smokeMat = new THREE.MeshBasicMaterial({
-    color: 0xd8dce0,
-    transparent: true,
-    opacity: 0.42,
-    depthWrite: false,
-  });
-  const smokePool = [];
-  for (let i = 0; i < 16; i++) {
-    const m = new THREE.Mesh(smokeGeo, smokeMat);
-    m.visible = false;
-    scene.add(m);
-    smokePool.push({ m, life: 0 });
+  function attachPlayerShadow(m, prof) {
+    const halfTrack = (prof.width || 1.75) * 0.43;
+    const halfWb = (prof.wheelbase || 2.5) * 0.5;
+    attachVehicleContactShadow(m.root, {
+      width: prof.width || 1.75,
+      length: prof.length || 3.9,
+      tireRadius: prof.wheelRadius || 0.32,
+      wheelOffsets: [
+        [-halfTrack, halfWb],
+        [halfTrack, halfWb],
+        [-halfTrack, -halfWb],
+        [halfTrack, -halfWb],
+      ],
+    });
   }
-  let smokeIdx = 0;
-  let smokeTimer = 0;
+  attachPlayerShadow(model, physics.profile);
+
+  const particles = createVehicleParticles(scene);
 
   function setVehicle(nextProfileId, nextColor) {
     const curX = physics.state.x;
@@ -52,6 +55,7 @@ export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColo
     model.root.rotation.y = curAng;
     scene.add(model.root);
     physics = createVehiclePhysics(nextProfileId, { x: curX, z: curZ }, curAng, paths);
+    attachPlayerShadow(model, physics.profile);
   }
 
   function update(dt, input, solid, trafficList) {
@@ -65,6 +69,7 @@ export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColo
     model.bodyGroup.rotation.x = s.pitch;
     model.bodyGroup.rotation.z = s.roll;
     model.bodyGroup.position.y = s.heave;
+    updateBodyShadowHeight(model.root, s.heave);
 
     // Front wheel steering & 4-wheel rotation
     for (const pivot of model.frontSteerPivots) {
@@ -83,33 +88,8 @@ export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColo
     model.brakeLightMat.emissiveIntensity = s.braking ? 2.2 : 0.35;
     model.reverseLightMat.emissiveIntensity = s.reversing ? 1.8 : 0.0;
 
-    // Update drift tire smoke puffs
-    smokeTimer += dt;
-    if (s.drifting && smokeTimer > 0.06) {
-      smokeTimer = 0;
-      const sinA = Math.sin(s.angle);
-      const cosA = Math.cos(s.angle);
-      for (const side of [-0.72, 0.72]) {
-        const puff = smokePool[smokeIdx % smokePool.length];
-        smokeIdx++;
-        puff.m.position.set(
-          s.x + side * cosA - sinA * 1.25,
-          (s.y || 0) + 0.22,
-          s.z - side * sinA - cosA * 1.25
-        );
-        puff.m.scale.setScalar(0.8);
-        puff.m.visible = true;
-        puff.life = 0.55;
-      }
-    }
-    for (const puff of smokePool) {
-      if (puff.life > 0) {
-        puff.life -= dt;
-        puff.m.position.y += dt * 0.9;
-        puff.m.scale.addScalar(dt * 1.8);
-        if (puff.life <= 0) puff.m.visible = false;
-      }
-    }
+    const wetness = globalThis?.window?.__vrahmRoadWeather?.getWetness?.() ?? 0;
+    particles.update(dt, s, physics.profile, wetness);
 
     return {
       ...s,
@@ -144,7 +124,7 @@ export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColo
   }
 
   function setBodyColor(hex) {
-    model.applyPaintColor?.(hex);
+    (model.setBodyColor || model.applyPaintColor)?.(hex);
   }
 
   return {
@@ -173,6 +153,7 @@ export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColo
     shiftUp: () => physics.shiftUp(),
     shiftDown: () => physics.shiftDown(),
     setElevation: (y) => physics.setElevation(y),
+    setParticleQuality: (mode) => particles.setQualityMode(mode),
     bounceBack: () => physics.bounceBack(),
     reset: () => physics.resetToRoad(),
     teleport: (x, z) => {

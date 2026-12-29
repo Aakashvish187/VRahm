@@ -2,97 +2,216 @@ import * as THREE from 'three';
 
 const PRESETS = {
   morning: {
-    sky: 0xdbe9f4,
-    fog: 0xdbe9f4,
-    sunColor: 0xffe4b8,
-    sunIntensity: 1.15,
-    sunElevation: 0.42,
-    hemiSky: 0xf4f8ff,
+    skyHorizon: 0xd9e8f5,
+    skyZenith: 0x4b86c8,
+    fog: 0xd7e4ef,
+    fogNear: 420,
+    fogFar: 2450,
+    sunColor: 0xffe6bf,
+    sunGlow: 0xfff0d4,
+    sunIntensity: 1.18,
+    sunElevation: 0.44,
+    sunAzimuth: 0.95,
+    hemiSky: 0xeef6ff,
     hemiGround: 0x6f7568,
-    hemiIntensity: 0.8,
+    hemiIntensity: 0.82,
+    envIntensity: 0.82,
+    exposure: 0.98,
     nightFactor: 0.0,
+    starIntensity: 0.0,
   },
   afternoon: {
-    sky: 0xc8dce8,
-    fog: 0xc8dce8,
-    sunColor: 0xfff5e4,
-    sunIntensity: 1.35,
-    sunElevation: 0.85,
-    hemiSky: 0xf6f9fc,
-    hemiGround: 0x6f7368,
-    hemiIntensity: 0.85,
+    skyHorizon: 0xcbe0ee,
+    skyZenith: 0x3b7bc0,
+    fog: 0xcbe0ee,
+    fogNear: 460,
+    fogFar: 2600,
+    sunColor: 0xfff4df,
+    sunGlow: 0xfff7e6,
+    sunIntensity: 1.32,
+    sunElevation: 0.86,
+    sunAzimuth: 0.58,
+    hemiSky: 0xf4f8fc,
+    hemiGround: 0x72756a,
+    hemiIntensity: 0.86,
+    envIntensity: 0.88,
+    exposure: 0.97,
     nightFactor: 0.0,
+    starIntensity: 0.0,
+  },
+  golden_hour: {
+    skyHorizon: 0xf2b57d,
+    skyZenith: 0x4d6f9e,
+    fog: 0xe6aa77,
+    fogNear: 380,
+    fogFar: 2250,
+    sunColor: 0xffb262,
+    sunGlow: 0xffc680,
+    sunIntensity: 1.12,
+    sunElevation: 0.25,
+    sunAzimuth: -0.75,
+    hemiSky: 0xffd2ab,
+    hemiGround: 0x5c4a3e,
+    hemiIntensity: 0.72,
+    envIntensity: 0.78,
+    exposure: 1.04,
+    nightFactor: 0.12,
+    starIntensity: 0.0,
+  },
+  sunset: {
+    skyHorizon: 0xe07b58,
+    skyZenith: 0x354572,
+    fog: 0xd07458,
+    fogNear: 340,
+    fogFar: 2050,
+    sunColor: 0xff854a,
+    sunGlow: 0xff9e66,
+    sunIntensity: 0.92,
+    sunElevation: 0.12,
+    sunAzimuth: -0.92,
+    hemiSky: 0xffae88,
+    hemiGround: 0x443634,
+    hemiIntensity: 0.62,
+    envIntensity: 0.68,
+    exposure: 1.08,
+    nightFactor: 0.38,
+    starIntensity: 0.12,
   },
   evening: {
-    sky: 0xd98a6c,
-    fog: 0xc97b63,
-    sunColor: 0xffa05c,
-    sunIntensity: 0.95,
-    sunElevation: 0.22,
-    hemiSky: 0xffbfa0,
-    hemiGround: 0x453a38,
-    hemiIntensity: 0.65,
-    nightFactor: 0.45,
+    skyHorizon: 0x655a78,
+    skyZenith: 0x1b2440,
+    fog: 0x554c66,
+    fogNear: 320,
+    fogFar: 1950,
+    sunColor: 0xb8869a,
+    sunGlow: 0xd4969a,
+    sunIntensity: 0.56,
+    sunElevation: 0.06,
+    sunAzimuth: -1.05,
+    hemiSky: 0x7b7296,
+    hemiGround: 0x2a2730,
+    hemiIntensity: 0.54,
+    envIntensity: 0.48,
+    exposure: 1.10,
+    nightFactor: 0.72,
+    starIntensity: 0.45,
   },
   night: {
-    sky: 0x0f1724,
-    fog: 0x101928,
-    sunColor: 0x6b88b8,
-    sunIntensity: 0.35,
-    sunElevation: 0.55,
-    hemiSky: 0x2a3b5c,
-    hemiGround: 0x181c22,
-    hemiIntensity: 0.45,
+    skyHorizon: 0x0e1726,
+    skyZenith: 0x050912,
+    fog: 0x0e1726,
+    fogNear: 290,
+    fogFar: 1850,
+    sunColor: 0x7290c2,
+    sunGlow: 0x7f9fd1,
+    sunIntensity: 0.42,
+    sunElevation: 0.58,
+    sunAzimuth: 2.1,
+    hemiSky: 0x2c3f63,
+    hemiGround: 0x171b22,
+    hemiIntensity: 0.48,
+    envIntensity: 0.36,
+    exposure: 1.14,
     nightFactor: 1.0,
+    starIntensity: 0.95,
   },
 };
 
-const CYCLE_ORDER = ['morning', 'afternoon', 'evening', 'night'];
+const CYCLE_ORDER = ['morning', 'afternoon', 'golden_hour', 'sunset', 'evening', 'night'];
 
 /**
- * Manages Morning, Afternoon, Evening, Night, and smooth Dynamic Cycle
- * lighting, sky, fog, streetlight glow, building window glow, and vehicle lights.
+ * Manages Morning, Afternoon, Golden Hour, Sunset, Evening, Night, and smooth
+ * Dynamic Cycle lighting, procedural atmospheric sky dome, fog, IBL reflections,
+ * streetlight glow, building window glow, and vehicle lights.
  */
-export function createTimeOfDayManager({ scene, sunLight, cityMaterials }) {
+export function createTimeOfDayManager({
+  scene,
+  sunLight,
+  cityMaterials,
+  renderer = null,
+  environmentLighting = null,
+}) {
   const hemiLight = scene.children.find((c) => c.isHemisphereLight);
   let mode = 'afternoon';
-  let cycleTime = 1; // 0..4
+  let cycleTime = 1; // 0..6
   const tmpColor = new THREE.Color();
-  const zenithColor = new THREE.Color();
+  const topColor = new THREE.Color();
+  const horizonColor = new THREE.Color();
+  const groundColor = new THREE.Color();
+  const sunGlowColor = new THREE.Color();
+  const sunDir = new THREE.Vector3(0.5, 0.75, 0.4).normalize();
   const cA = new THREE.Color();
   const cB = new THREE.Color();
 
-  // Lightweight procedural sky gradient dome (horizon to zenith)
+  // Procedural Ahmedabad atmospheric sky dome (horizon haze + sun halo + stars)
   const skyUniforms = {
-    topColor: { value: new THREE.Color(0x6ba2d4) },
-    bottomColor: { value: new THREE.Color(0xc8dce8) },
+    topColor: { value: new THREE.Color(0x3b7bc0) },
+    bottomColor: { value: new THREE.Color(0xcbe0ee) },
+    sunDir: { value: sunDir.clone() },
+    sunGlowColor: { value: new THREE.Color(0xfff7e6) },
+    starIntensity: { value: 0.0 },
+    nightFactor: { value: 0.0 },
   };
+
   const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(3200, 16, 12),
+    new THREE.SphereGeometry(3200, 24, 16),
     new THREE.ShaderMaterial({
       uniforms: skyUniforms,
       side: THREE.BackSide,
       depthWrite: false,
       vertexShader: `
-        varying vec3 vWorldPos;
+        varying vec3 vDir;
         void main() {
           vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
+          vDir = normalize(position);
           gl_Position = projectionMatrix * viewMatrix * wp;
         }
       `,
       fragmentShader: `
         uniform vec3 topColor;
         uniform vec3 bottomColor;
-        varying vec3 vWorldPos;
+        uniform vec3 sunDir;
+        uniform vec3 sunGlowColor;
+        uniform float starIntensity;
+        uniform float nightFactor;
+        varying vec3 vDir;
+
+        float hash(vec3 p) {
+          p = fract(p * 0.3183099 + 0.1);
+          p *= 17.0;
+          return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+        }
+
         void main() {
-          float h = normalize(vWorldPos).y;
-          float f = pow(max(h, 0.0), 0.55);
-          gl_FragColor = vec4(mix(bottomColor, topColor, f), 1.0);
+          vec3 d = normalize(vDir);
+          float h = clamp(d.y, 0.0, 1.0);
+          // Smooth Rayleigh-like zenith transition + warm Ahmedabad horizon band
+          float zenithMix = pow(h, 0.48);
+          vec3 col = mix(bottomColor, topColor, zenithMix);
+
+          // Mie scattering halo + sun/moon disc
+          float sunDot = max(dot(d, normalize(sunDir)), 0.0);
+          float halo = pow(sunDot, 7.0) * mix(0.28, 0.08, nightFactor);
+          float corona = pow(sunDot, 64.0) * mix(0.55, 0.18, nightFactor);
+          float disc = smoothstep(0.9985, 0.9996, sunDot) * mix(1.15, 0.45, nightFactor);
+          col += sunGlowColor * (halo + corona + disc);
+
+          // Subtle stars above horizon at evening/night
+          if (starIntensity > 0.01 && h > 0.08) {
+            vec3 cell = floor(d * 240.0);
+            float n = hash(cell);
+            if (n > 0.9965) {
+              float twinkle = smoothstep(0.08, 0.35, h) * starIntensity;
+              col += vec3(0.85, 0.9, 1.0) * twinkle * 0.75;
+            }
+          }
+
+          gl_FragColor = vec4(col, 1.0);
         }
       `,
     })
   );
+  skyDome.frustumCulled = false;
   scene.add(skyDome);
 
   function setMode(nextMode) {
@@ -101,21 +220,74 @@ export function createTimeOfDayManager({ scene, sunLight, cityMaterials }) {
     }
   }
 
-  function applyBlended(pA, pB, t) {
-    cA.setHex(pA.sky);
-    cB.setHex(pB.sky);
+  function applyBlended(pA, pB, t, weatherState = null) {
+    const cloudiness = Math.max(0, Math.min(1, weatherState?.cloudiness || 0));
+    const rainIntensity = Math.max(0, Math.min(1, weatherState?.rainIntensity || 0));
+
+    cA.setHex(pA.skyHorizon);
+    cB.setHex(pB.skyHorizon);
+    horizonColor.copy(cA).lerp(cB, t);
+
+    cA.setHex(pA.skyZenith);
+    cB.setHex(pB.skyZenith);
+    topColor.copy(cA).lerp(cB, t);
+
+    cA.setHex(pA.fog);
+    cB.setHex(pB.fog);
     tmpColor.copy(cA).lerp(cB, t);
-    scene.background.copy(tmpColor);
-    if (scene.fog) scene.fog.color.copy(tmpColor);
-    skyUniforms.bottomColor.value.copy(tmpColor);
+
+    if (cloudiness > 0.01) {
+      cA.setHex(0x636e7b);
+      horizonColor.lerp(cA, cloudiness * 0.55);
+      topColor.lerp(cA, cloudiness * 0.62);
+      tmpColor.lerp(cA, cloudiness * 0.55);
+    }
+
+    scene.background.copy(horizonColor);
+    if (scene.fog) {
+      scene.fog.color.copy(tmpColor);
+      scene.fog.near = THREE.MathUtils.lerp(pA.fogNear, pB.fogNear, t) * (1 - rainIntensity * 0.25);
+      scene.fog.far = THREE.MathUtils.lerp(pA.fogFar, pB.fogFar, t) * (1 - rainIntensity * 0.34);
+    }
+
     const nightFactor = THREE.MathUtils.lerp(pA.nightFactor, pB.nightFactor, t);
-    zenithColor.setHex(nightFactor > 0.5 ? 0x070d18 : pA === PRESETS.evening || pB === PRESETS.evening ? 0x4b5f8a : 0x5c96cc);
-    skyUniforms.topColor.value.copy(tmpColor).lerp(zenithColor, 0.65);
+    const elevation = THREE.MathUtils.lerp(pA.sunElevation, pB.sunElevation, t);
+    const azimuth = THREE.MathUtils.lerp(pA.sunAzimuth, pB.sunAzimuth, t);
+
+    const cosE = Math.cos(elevation * Math.PI * 0.48);
+    const sinE = Math.sin(elevation * Math.PI * 0.48);
+    sunDir.set(Math.cos(azimuth) * cosE, Math.max(0.08, sinE), Math.sin(azimuth) * cosE).normalize();
+
+    cA.setHex(pA.sunGlow);
+    cB.setHex(pB.sunGlow);
+    sunGlowColor.copy(cA).lerp(cB, t);
+
+    skyUniforms.bottomColor.value.copy(horizonColor);
+    skyUniforms.topColor.value.copy(topColor);
+    skyUniforms.sunDir.value.copy(sunDir);
+    skyUniforms.sunGlowColor.value.copy(sunGlowColor);
+    skyUniforms.nightFactor.value = nightFactor;
+    skyUniforms.starIntensity.value = THREE.MathUtils.lerp(pA.starIntensity, pB.starIntensity, t);
 
     cA.setHex(pA.sunColor);
     cB.setHex(pB.sunColor);
     sunLight.color.copy(cA).lerp(cB, t);
-    sunLight.intensity = THREE.MathUtils.lerp(pA.sunIntensity, pB.sunIntensity, t);
+    sunLight.intensity = THREE.MathUtils.lerp(pA.sunIntensity, pB.sunIntensity, t) * (1 - cloudiness * 0.38);
+
+    const envIntensity = THREE.MathUtils.lerp(pA.envIntensity, pB.envIntensity, t);
+    if (environmentLighting) {
+      environmentLighting.update({
+        mode,
+        topColor,
+        horizonColor,
+        groundColor,
+        sunDir,
+        sunColor: sunLight.color,
+        nightFactor,
+        envIntensity,
+      });
+      skyDome.visible = !environmentLighting.isUsingCustomHdri?.();
+    }
 
     if (hemiLight) {
       cA.setHex(pA.hemiSky);
@@ -123,8 +295,15 @@ export function createTimeOfDayManager({ scene, sunLight, cityMaterials }) {
       hemiLight.color.copy(cA).lerp(cB, t);
       cA.setHex(pA.hemiGround);
       cB.setHex(pB.hemiGround);
-      hemiLight.groundColor.copy(cA).lerp(cB, t);
-      hemiLight.intensity = THREE.MathUtils.lerp(pA.hemiIntensity, pB.hemiIntensity, t);
+      groundColor.copy(cA).lerp(cB, t);
+      hemiLight.groundColor.copy(groundColor);
+      // Scale down HemisphereLight when IBL environment lighting is active to prevent double illumination
+      const iblScale = environmentLighting?.isActive?.() ? 0.45 : 1.0;
+      hemiLight.intensity = THREE.MathUtils.lerp(pA.hemiIntensity, pB.hemiIntensity, t) * iblScale;
+    }
+
+    if (renderer) {
+      renderer.toneMappingExposure = THREE.MathUtils.lerp(pA.exposure, pB.exposure, t);
     }
 
     if (cityMaterials) {
@@ -135,7 +314,7 @@ export function createTimeOfDayManager({ scene, sunLight, cityMaterials }) {
       }
       if (cityMaterials.buildings) {
         for (const bm of cityMaterials.buildings) {
-          bm.emissiveIntensity = nightFactor * 0.28;
+          bm.emissiveIntensity = nightFactor * 0.34;
         }
       }
     }
@@ -143,25 +322,30 @@ export function createTimeOfDayManager({ scene, sunLight, cityMaterials }) {
     return {
       nightFactor,
       isNight: nightFactor > 0.35,
-      elevation: THREE.MathUtils.lerp(pA.sunElevation, pB.sunElevation, t),
+      elevation,
+      sunDir,
     };
   }
 
-  function update(dt) {
+  function update(dt, centerPos = null, weatherState = null) {
+    if (centerPos) {
+      skyDome.position.set(centerPos.x, 0, centerPos.z);
+    }
     if (mode === 'dynamic') {
       cycleTime = (cycleTime + dt * 0.035) % CYCLE_ORDER.length;
       const idxA = Math.floor(cycleTime);
       const idxB = (idxA + 1) % CYCLE_ORDER.length;
       const frac = cycleTime - idxA;
-      return applyBlended(PRESETS[CYCLE_ORDER[idxA]], PRESETS[CYCLE_ORDER[idxB]], frac);
+      return applyBlended(PRESETS[CYCLE_ORDER[idxA]], PRESETS[CYCLE_ORDER[idxB]], frac, weatherState);
     }
     const p = PRESETS[mode] || PRESETS.afternoon;
-    return applyBlended(p, p, 0);
+    return applyBlended(p, p, 0, weatherState);
   }
 
   return {
     setMode,
     getMode: () => mode,
+    getPresets: () => Object.keys(PRESETS),
     update,
   };
 }

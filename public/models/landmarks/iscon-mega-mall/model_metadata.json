@@ -1,0 +1,38 @@
+{
+  "name": "iscon-mega-mall",
+  "status": "APPROXIMATE - needs verification",
+  "units": "metres",
+  "up": "+Y",
+  "front": "+Z",
+  "boundsIncludingPaving_xyz": [
+    98.0,
+    21.2,
+    50.0
+  ],
+  "latitude": null,
+  "longitude": null,
+  "headingDeg": null,
+  "textures": "none (flat PBR colours)",
+  "lods": {
+    "lod0": {
+      "triangles": 3140,
+      "bytes": 265160,
+      "materials": 21
+    },
+    "lod1": {
+      "triangles": 1868,
+      "bytes": 154544,
+      "materials": 21
+    },
+    "lod2": {
+      "triangles": 444,
+      "bytes": 37812,
+      "materials": 16
+    }
+  },
+  "knownInaccuracies": [
+    "Dimensions estimated from one photo",
+    "Hidden sides are guesses",
+    "Third-party logos and advertisements not modelled"
+  ]
+}

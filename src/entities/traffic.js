@@ -38,7 +38,8 @@ const GRID_CELL = 36;
 const MAX_POOL = DENSITY_PRESETS.heavy;
 
 export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, flyover) {
-  const flyoverY = (o) => (o.p.layer === 1 && flyover?.surfaceAt(o.x, o.z)) || 0;
+  const flyoverY = (o) =>
+    (o.p.layer === 1 && flyover?.surfaceAt(o.x, o.z)) || (0.02 + (o.p?.w || 10) * 0.004);
   let densityMode = 'normal';
   try {
     const saved = localStorage.getItem('va_traffic_density');
@@ -79,6 +80,7 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
     o.z = 0;
     o.dx = 0;
     o.dz = 1;
+    o.yaw = 0;
     scene.add(o.m);
     traffic.push(o);
   }
@@ -126,6 +128,16 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
       }
       // Respect one-way paths: only enter if not at the end of a oneway segment
       if (np.oneway && ni >= np.q.length - 1) return false;
+      // Avoid sudden unrealistic U-turns at intersections
+      const nextIdx = np.oneway ? ni + 1 : np.q[ni + 1] ? ni + 1 : ni - 1;
+      const nb = np.q[nextIdx];
+      if (nb) {
+        const ndx = nb.x - b.x;
+        const ndz = nb.y - b.y;
+        const nLen = Math.hypot(ndx, ndz) || 1;
+        const dot = (ndx / nLen) * o.dx + (ndz / nLen) * o.dz;
+        if (dot < -0.35) return false;
+      }
       return true;
     });
     if (opts.length && (Math.random() < 0.32 || !o.p.q[at + dir])) {
@@ -150,7 +162,7 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
     }
   }
 
-  function update(dt, playerPos, hornActive = false, nowMs = performance.now()) {
+  function update(dt, playerPos, hornActive = false, nowMs = performance.now(), pedPositions = null) {
     const activeCount = DENSITY_PRESETS[densityMode];
     const blink = Math.floor(nowMs / 220) % 2 === 0;
     spatialGrid.clear();
@@ -226,10 +238,35 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
       let wantOvertake = false;
       let yieldForEmergency = false;
 
-      // Smooth intersection cornering slowdown near road segment end
+      // Smooth intersection cornering slowdown near road segment end (scaled by turn sharpness)
       const distToNode = (1 - o.t) * o.segLen;
-      if (distToNode < 14 && o.p.w < 16) {
-        desiredSpeed = Math.min(desiredSpeed, 6.5);
+      const stepDir = o.n - o.i;
+      const nextPt = o.p.q[o.n + stepDir];
+      if (distToNode < 16 && nextPt) {
+        const nb = o.p.q[o.n];
+        const ndx = nextPt.x - nb.x;
+        const ndz = nextPt.y - nb.y;
+        const nLen = Math.hypot(ndx, ndz) || 1;
+        const turnDot = (ndx / nLen) * o.dx + (ndz / nLen) * o.dz;
+        if (turnDot < 0.78) {
+          desiredSpeed = Math.min(desiredSpeed, 5.5);
+        } else if (o.p.w < 16) {
+          desiredSpeed = Math.min(desiredSpeed, 7.2);
+        }
+      }
+
+      // Slow down near pedestrians crossing or walking close to the lane
+      if (pedPositions && pedPositions.length && o.distSq < 160 * 160) {
+        for (let pi = 0; pi < pedPositions.length; pi++) {
+          const pp = pedPositions[pi];
+          const pdx = pp.x - o.x;
+          const pdz = pp.z - o.z;
+          const pFwd = pdx * o.dx + pdz * o.dz;
+          if (pFwd > 0 && pFwd < 10.5 && Math.abs(pdx * o.dz - pdz * o.dx) < 2.2) {
+            desiredSpeed = Math.min(desiredSpeed, 4.0);
+            break;
+          }
+        }
       }
 
       // Distance left to the stop line of a red/yellow signal ahead (looks past short segments)
@@ -289,13 +326,17 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
 
             if (fwd <= 0) continue;
             const lat = Math.abs(vx * o.dz - vz * o.dx);
-            const latThresh = (o.spec.width + other.spec.width) * 0.5 + 0.5;
+            const isTwoWheeler = o.type === 'scooter' || o.type === 'motorcycle';
+            const latGap = isTwoWheeler ? 0.25 : 0.5;
+            const latThresh = (o.spec.width + other.spec.width) * 0.5 + latGap;
             if (lat > latThresh) continue;
 
-            const safeGap = (o.spec.length + other.spec.length) * 0.5 + 3.2;
+            const safeGap = (o.spec.length + other.spec.length) * 0.5 + (isTwoWheeler ? 2.2 : 3.2);
             if (fwd < safeGap) {
               desiredSpeed = 0;
-              if (o.spec.canOvertake && o.p.w >= 14 && other.speed < o.targetSpeed * 0.75) {
+              if (isTwoWheeler && o.p.w >= 12 && other.speed < 2.5) {
+                o.laneShift = Math.min(1.1, o.laneShift + 1.4 * dt);
+              } else if (o.spec.canOvertake && o.p.w >= 14 && other.speed < o.targetSpeed * 0.75) {
                 wantOvertake = true;
               }
             } else if (fwd < safeGap + 10) {
@@ -321,7 +362,17 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
       const nextStep = Math.min(o.speed * dt, stopGap);
       if (!solid || !solid(o.x + o.dx * 0.5, o.z + o.dz * 0.5)) {
         o.m.position.set(o.x, flyoverY(o), o.z);
-        o.m.rotation.y = Math.atan2(o.dx, o.dz);
+        const targetYaw = Math.atan2(o.dx, o.dz);
+        let diff = targetYaw - (o.yaw || 0);
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        o.yaw = (o.yaw || 0) + diff * Math.min(1, 7.5 * dt);
+        o.m.rotation.y = o.yaw;
+        const wheels = o.m.userData?.wheels;
+        if (wheels?.length && o.speed > 0.05) {
+          const spinDelta = (o.speed * dt) / (o.m.userData.wheelRadius || 0.32);
+          for (const w of wheels) w.rotation.x += spinDelta;
+        }
       }
       advanceAlongGraph(o, nextStep, o.segLen);
     }

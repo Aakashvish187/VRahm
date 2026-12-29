@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { enhanceVehiclePbrMaterials } from './vehicleModelLoader.js';
 
 /**
  * Splits a merged tyre mesh (e.g. tyre_ban_Material_0) into 4 independent
@@ -198,6 +199,15 @@ export function buildRepairedHondaCity(sourceScene, paintColor = 0xd8dde4) {
   // 5. Split merged tyre mesh into 4 independent FL/FR/RL/RR wheels
   const wrapper = new THREE.Group();
   wrapper.add(obj);
+  enhanceVehiclePbrMaterials(wrapper);
+
+  // Refresh bodyMats references after MeshPhysicalMaterial upgrade
+  bodyMats.length = 0;
+  wrapper.traverse((child) => {
+    if (child.isMesh && child.material?.name === 'Body') {
+      bodyMats.push(child.material);
+    }
+  });
   wrapper.updateMatrixWorld(true);
 
   const tyreMesh = obj.getObjectByName('tyre_ban_Material_0');

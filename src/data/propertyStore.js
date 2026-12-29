@@ -46,21 +46,33 @@ function makeDemoSvg(title, accent) {
  */
 const DEMO_SEED = [
   {
-    id: 'demo-satellite',
-    name: 'Satellite Greens',
-    builderName: 'Demo Builder Group B',
+    id: 'satellite-greens-demo',
+    name: 'Satellite Greens — Virtual Demo Experience',
+    builderName: 'Demo / Unverified Concept',
     category: 'Residential Apartments',
-    status: 'Ready to Move',
-    locality: 'Satellite',
-    address: 'Demo Plot, Near Judges Bungalow Road, Bodakdev–Satellite, Ahmedabad',
-    configurations: '3 BHK',
+    status: 'DEMO / UNVERIFIED',
+    locality: 'Bodakdev (Virtual Demo Plot)',
+    address: 'Virtual Demo Plot — Fictional 3D Residential Compound',
+    configurations: '3 BHK Sample Flat',
     startingPrice: null,
-    priceLabel: 'Sample / Unverified (UNVERIFIED / DEMO)',
-    amenities: ['Jogging Track', 'Children Play Area', 'Solar Rooftop', 'Gymnasium'],
+    priceLabel: 'DEMO / UNVERIFIED (Not a real project)',
+    amenities: ['6-Slot Compound Parking', '3D Exterior LOD0/LOD1', 'Interactive 3BHK Walkthrough'],
     description:
-      'Fictional demo ready-to-move apartment project for testing property discovery & walkthrough.',
+      'Fictional virtual demo property experience with 3D exterior, compound parking bays, and 6-room 3BHK interior walkthrough. Not a real Ahmedabad project.',
     website: '',
     isDemo: true,
+    verified: false,
+    fixedPlot: true,
+    x: -360,
+    z: 320,
+    parkingX: -368.5,
+    parkingZ: 334,
+    lat: null,
+    lng: null,
+    modelUrl: '/models/properties/satellite-greens/satellite_greens_lod0.glb',
+    interiorModelUrl: '/models/properties/satellite-greens/sample_flat_3bhk.glb',
+    walkthroughMetaUrl: '/models/properties/satellite-greens/satellite_greens.json',
+    images: ['/models/properties/satellite-greens/satellite_greens_preview.png'],
     towerColor: 0xeae4d6,
     accentColor: '#285242',
   },
@@ -111,16 +123,17 @@ export function createPropertyStore() {
 
   let projects = DEMO_SEED.map((p) => ({
     ...p,
-    x: 0,
-    z: 0,
-    lat: 23.0387,
-    lng: 72.5116,
-    images: [makeDemoSvg(p.name, p.accentColor)],
+    x: p.fixedPlot ? p.x : 0,
+    z: p.fixedPlot ? p.z : 0,
+    lat: p.fixedPlot ? p.lat : 23.0387,
+    lng: p.fixedPlot ? p.lng : 72.5116,
+    images: p.images?.length ? p.images : [makeDemoSvg(p.name, p.accentColor)],
   }));
 
   function assignDemoCoordinates(pool, solid) {
     const far = pool.flatMap((p) => p.q).sort((a, b) => a.y - b.y);
-    DEMO_SEED.forEach((_, n) => {
+    DEMO_SEED.forEach((seed, n) => {
+      if (seed.fixedPlot) return;
       const v = far[Math.floor(((n + 0.5) * far.length) / DEMO_SEED.length)];
       let x = v.x + 35;
       const z = v.y;

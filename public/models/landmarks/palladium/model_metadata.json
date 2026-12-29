@@ -1,0 +1,38 @@
+{
+  "name": "palladium",
+  "status": "APPROXIMATE - needs verification",
+  "units": "metres",
+  "up": "+Y",
+  "front": "+Z",
+  "boundsIncludingPaving_xyz": [
+    130.0,
+    31.2,
+    66.0
+  ],
+  "latitude": null,
+  "longitude": null,
+  "headingDeg": null,
+  "textures": "none (flat PBR colours)",
+  "lods": {
+    "lod0": {
+      "triangles": 15284,
+      "bytes": 1293896,
+      "materials": 16
+    },
+    "lod1": {
+      "triangles": 3320,
+      "bytes": 288304,
+      "materials": 15
+    },
+    "lod2": {
+      "triangles": 192,
+      "bytes": 18200,
+      "materials": 7
+    }
+  },
+  "knownInaccuracies": [
+    "Dimensions estimated from one photo",
+    "Hidden sides are guesses",
+    "Third-party logos and advertisements not modelled"
+  ]
+}

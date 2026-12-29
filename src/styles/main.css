@@ -1757,3 +1757,55 @@ button.secondary:hover {
   from { opacity: 0; transform: translate(-50%, -10px) scale(0.96); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
+
+/* Phase 40: Immersive 3D Property Showroom Tabs, Demo Banner & Location Bar */
+.sc-demo-warning {
+  margin: 6px 0 4px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(217, 72, 72, 0.16);
+  border: 1px solid rgba(217, 72, 72, 0.48);
+  color: #ffb3b3;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+.sc-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.sc-tab {
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(28, 31, 34, 0.72);
+  color: var(--ivory-muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sc-tab.active {
+  background: linear-gradient(135deg, #c9a24d, #e8c36a);
+  color: #15181c;
+  border-color: #e8c36a;
+}
+
+.sc-tab:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.sc-location-bar {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+  color: var(--ivory-muted);
+}

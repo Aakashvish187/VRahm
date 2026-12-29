@@ -1,0 +1,38 @@
+{
+  "name": "tower-unnamed",
+  "status": "APPROXIMATE - needs verification",
+  "units": "metres",
+  "up": "+Y",
+  "front": "+Z",
+  "boundsIncludingPaving_xyz": [
+    68.0,
+    118.4,
+    48.0
+  ],
+  "latitude": null,
+  "longitude": null,
+  "headingDeg": null,
+  "textures": "none (flat PBR colours)",
+  "lods": {
+    "lod0": {
+      "triangles": 2548,
+      "bytes": 219636,
+      "materials": 11
+    },
+    "lod1": {
+      "triangles": 976,
+      "bytes": 87564,
+      "materials": 11
+    },
+    "lod2": {
+      "triangles": 300,
+      "bytes": 27924,
+      "materials": 8
+    }
+  },
+  "knownInaccuracies": [
+    "Dimensions estimated from one photo",
+    "Hidden sides are guesses",
+    "Third-party logos and advertisements not modelled"
+  ]
+}

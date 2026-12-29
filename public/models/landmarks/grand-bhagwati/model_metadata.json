@@ -1,0 +1,36 @@
+{
+  "name": "grand-bhagwati",
+  "status": "APPROXIMATE - needs verification",
+  "units": "metres",
+  "up": "+Y",
+  "front": "+Z",
+  "origin": "ground level, near the entrance facade",
+  "boundsIncludingPaving_xyz": [
+    36.0,
+    21.4,
+    24.0
+  ],
+  "latitude": null,
+  "longitude": null,
+  "headingDeg": null,
+  "textures": "none (flat PBR colours)",
+  "lods": {
+    "lod0": {
+      "triangles": 5992,
+      "bytes": 517428
+    },
+    "lod1": {
+      "triangles": 3396,
+      "bytes": 296564
+    },
+    "lod2": {
+      "triangles": 756,
+      "bytes": 70824
+    }
+  },
+  "knownInaccuracies": [
+    "Dimensions estimated from one photo",
+    "Sides and rear are not from any reference",
+    "Official logo not modelled"
+  ]
+}

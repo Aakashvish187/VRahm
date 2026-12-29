@@ -1,0 +1,38 @@
+{
+  "name": "shivalik-shilp",
+  "status": "APPROXIMATE - needs verification",
+  "units": "metres",
+  "up": "+Y",
+  "front": "+Z",
+  "boundsIncludingPaving_xyz": [
+    84.0,
+    70.1,
+    84.0
+  ],
+  "latitude": null,
+  "longitude": null,
+  "headingDeg": null,
+  "textures": "none (flat PBR colours)",
+  "lods": {
+    "lod0": {
+      "triangles": 2164,
+      "bytes": 189160,
+      "materials": 12
+    },
+    "lod1": {
+      "triangles": 1360,
+      "bytes": 121660,
+      "materials": 12
+    },
+    "lod2": {
+      "triangles": 372,
+      "bytes": 35772,
+      "materials": 8
+    }
+  },
+  "knownInaccuracies": [
+    "Dimensions estimated from one photo",
+    "Hidden sides are guesses",
+    "Third-party logos and advertisements not modelled"
+  ]
+}

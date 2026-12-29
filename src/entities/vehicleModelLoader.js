@@ -90,22 +90,161 @@ export function normalizeVehicleClone(sourceObj, targetLength, castShadow = true
       if (child.material) {
         child.material = child.material.clone();
         const mName = child.material.name || '';
-        // Fix overly dark/mirror PBR materials when no IBL envMap is present
         if (mName === 'Body') {
-          child.material.metalness = 0.25;
-          child.material.roughness = 0.32;
+          child.material.metalness = 0.28;
+          child.material.roughness = 0.3;
           if (opts.paintColor != null) {
             child.material.color.setHex(opts.paintColor);
           } else {
-            child.material.color.setHex(0xd8dde4); // Metallic silver default
+            child.material.color.setHex(0xd8dde4);
           }
         } else if (mName === 'Chrome') {
-          child.material.metalness = 0.45;
-          child.material.roughness = 0.35;
+          child.material.metalness = 0.78;
+          child.material.roughness = 0.25;
         }
       }
     }
   });
 
+  enhanceVehiclePbrMaterials(obj);
   return obj;
+}
+
+function upgradeToPhysicalPaint(mat) {
+  if (mat.isMeshPhysicalMaterial) {
+    mat.clearcoat = 0.88;
+    mat.clearcoatRoughness = 0.16;
+    mat.roughness = Math.max(0.25, Math.min(0.4, mat.roughness ?? 0.3));
+    mat.metalness = Math.max(0.25, Math.min(0.45, mat.metalness ?? 0.32));
+    mat.envMapIntensity = 0.95;
+    return mat;
+  }
+  const phys = new THREE.MeshPhysicalMaterial({
+    name: mat.name,
+    color: mat.color ? mat.color.clone() : new THREE.Color(0xffffff),
+    map: mat.map || null,
+    normalMap: mat.normalMap || null,
+    roughnessMap: mat.roughnessMap || null,
+    aoMap: mat.aoMap || null,
+    roughness: Math.max(0.25, Math.min(0.4, mat.roughness ?? 0.3)),
+    metalness: Math.max(0.25, Math.min(0.45, mat.metalness ?? 0.32)),
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 0.95,
+    side: mat.side,
+  });
+  return phys;
+}
+
+/**
+ * Refines PBR material properties across all vehicle GLBs (Swift, Honda City,
+ * Defender, Lamborghini, Low-Poly Pack) with strict surface-type separation:
+ * - Body paint -> MeshPhysicalMaterial with automotive clearcoat (0.88)
+ * - Windows/Glass -> physical glass (no over-mirroring)
+ * - Tires -> dark rubber (high roughness 0.88, no clearcoat)
+ * - Alloy wheels/Chrome -> restrained metallic
+ * - Plastic/Interior -> moderately rough (no clearcoat)
+ */
+export function enhanceVehiclePbrMaterials(obj) {
+  const upgradedMap = new Map();
+  obj.traverse((child) => {
+    if (!child.isMesh || !child.material) return;
+    const meshName = (child.name || '').toLowerCase();
+    const wasArray = Array.isArray(child.material);
+    const mats = wasArray ? child.material : [child.material];
+
+    const nextMats = mats.map((m) => {
+      if (!m || !m.isMaterial) return m;
+      if (upgradedMap.has(m)) return upgradedMap.get(m);
+
+      const mName = (m.name || '').toLowerCase();
+      let result = m;
+
+      if (
+        mName.includes('glass') ||
+        mName.includes('window') ||
+        mName.includes('windshield') ||
+        mName.includes('kaca') ||
+        mName.includes('translampu') ||
+        mName.includes('mirror_all_cars') ||
+        meshName.includes('window') ||
+        meshName.includes('kaca') ||
+        (m.transparent && m.opacity < 0.92)
+      ) {
+        m.roughness = 0.08;
+        m.metalness = 0.1;
+        if ('envMapIntensity' in m) m.envMapIntensity = 1.15;
+        if ('clearcoat' in m) {
+          m.clearcoat = 0.25;
+          m.clearcoatRoughness = 0.06;
+        }
+      } else if (
+        mName.includes('tire') ||
+        mName.includes('tyre') ||
+        mName.includes('rubber') ||
+        mName.includes('ban_material') ||
+        meshName.includes('tire') ||
+        meshName.includes('tyre')
+      ) {
+        m.roughness = 0.88;
+        m.metalness = 0.04;
+        if ('envMapIntensity' in m) m.envMapIntensity = 0.22;
+        if ('clearcoat' in m) m.clearcoat = 0;
+      } else if (
+        meshName.includes('inside') ||
+        meshName.includes('seat') ||
+        meshName.includes('steer') ||
+        meshName.includes('roofint') ||
+        mName.includes('leather')
+      ) {
+        m.roughness = 0.78;
+        m.metalness = 0.05;
+        if ('envMapIntensity' in m) m.envMapIntensity = 0.28;
+        if ('clearcoat' in m) m.clearcoat = 0;
+      } else if (
+        mName.includes('body') ||
+        mName.includes('paint') ||
+        mName.includes('id28_painted_metal') ||
+        meshName.includes('paint')
+      ) {
+        result = upgradeToPhysicalPaint(m);
+      } else if (
+        mName.includes('plastic') ||
+        mName.includes('black80') ||
+        mName.includes('black100') ||
+        mName.includes('black_d1') ||
+        mName === 'blac' ||
+        mName === 'dark' ||
+        meshName.includes('grill') ||
+        mName.includes('trim') ||
+        mName.includes('frame')
+      ) {
+        m.roughness = 0.64;
+        m.metalness = 0.12;
+        if ('envMapIntensity' in m) m.envMapIntensity = 0.42;
+        if ('clearcoat' in m) m.clearcoat = 0;
+      } else if (
+        mName.includes('chrome') ||
+        mName.includes('alloy') ||
+        mName.includes('rim') ||
+        mName.includes('brake_disk') ||
+        mName.includes('diamond_plate') ||
+        mName.includes('knalpot') ||
+        meshName.includes('rim')
+      ) {
+        const isChrome = mName.includes('chrome');
+        m.metalness = isChrome ? 0.88 : 0.82;
+        m.roughness = isChrome ? 0.22 : 0.28;
+        if ('envMapIntensity' in m) m.envMapIntensity = isChrome ? 0.92 : 0.85;
+        if ('clearcoat' in m) m.clearcoat = 0;
+      } else if (!m.transparent && (m.roughness ?? 0.5) < 0.55) {
+        result = upgradeToPhysicalPaint(m);
+      }
+
+      upgradedMap.set(m, result);
+      return result;
+    });
+
+    child.material = wasArray ? nextMats : nextMats[0];
+  });
 }

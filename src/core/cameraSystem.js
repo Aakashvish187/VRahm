@@ -13,11 +13,17 @@ export const CAMERA_MODES = [
 export function createCameraSystem(camera) {
   let modeIndex = 0;
   let shakeMag = 0;
+  let effectsEnabled = true;
   const currentPos = new THREE.Vector3();
   const currentLook = new THREE.Vector3();
   const desiredPos = new THREE.Vector3();
   const desiredLook = new THREE.Vector3();
   let initialized = false;
+
+  function setEffectsEnabled(flag) {
+    effectsEnabled = Boolean(flag);
+    if (!effectsEnabled) shakeMag = 0;
+  }
 
   function addShake(amount) {
     shakeMag = Math.min(0.45, Math.max(shakeMag, amount));
@@ -64,9 +70,10 @@ export function createCameraSystem(camera) {
 
     const len = profile?.length || 3.9;
     const isTall = (profile?.category === 'SUV');
-    const dist = (modeId === 'close' ? 3.2 : 6.1) + len * 0.85;
-    const height = (modeId === 'close' ? 2.1 : 3.0) + (isTall ? 0.55 : 0);
-    const lookAhead = modeId === 'close' ? 3.8 : 4.8;
+    const off = profile?.cameraOffset || {};
+    const dist = (modeId === 'close' ? 3.2 : 6.1) + len * 0.85 + (off.distance || 0);
+    const height = (modeId === 'close' ? 2.1 : 3.0) + (isTall ? 0.45 : 0) + (off.height || 0);
+    const lookAhead = (modeId === 'close' ? 3.8 : 4.8) + (off.lookAhead || 0);
 
     desiredPos.set(pos.x - sinA * dist, pos.y + height, pos.z - cosA * dist);
     desiredLook.set(
@@ -75,15 +82,16 @@ export function createCameraSystem(camera) {
       pos.z + cosA * lookAhead
     );
 
-    // Subtle speed-based FOV expansion in exterior views
-    const targetFov = modeId === 'close' ? 62 : 58 + Math.min(10, speedKmh * 0.1);
+    // Subtle speed-based FOV expansion in exterior views (returns smoothly to baseFov at low speed)
+    const baseFov = off.baseFov || (modeId === 'close' ? 62 : 58);
+    const targetFov = modeId === 'close' ? baseFov + Math.min(7, speedKmh * 0.06) : baseFov + Math.min(11, speedKmh * 0.09);
     if (Math.abs(camera.fov - targetFov) > 0.05) {
-      camera.fov += (targetFov - camera.fov) * 0.08;
+      camera.fov += (targetFov - camera.fov) * 0.1;
       camera.updateProjectionMatrix();
     }
   }
 
-  function update(dt, carMesh, anchors, speedKmh = 0, solid = null, profile = null) {
+  function update(dt, carMesh, anchors, speedKmh = 0, solid = null, profile = null, surfaceType = 'asphalt') {
     carMesh.updateMatrixWorld();
     const modeId = CAMERA_MODES[modeIndex].id;
     computeDesired(modeId, carMesh, anchors, speedKmh, profile);
@@ -118,16 +126,23 @@ export function createCameraSystem(camera) {
         camera.updateProjectionMatrix();
       }
     } else {
-      const posDamp = 1 - Math.exp(-8.5 * dt);
-      const lookDamp = 1 - Math.exp(-12.0 * dt);
+      const posDamp = 1 - Math.exp(-9.5 * dt);
+      const lookDamp = 1 - Math.exp(-13.5 * dt);
       currentPos.lerp(desiredPos, posDamp);
       currentLook.lerp(desiredLook, lookDamp);
     }
 
     camera.position.copy(currentPos);
+    if (effectsEnabled && modeId !== 'dashboard') {
+      const highSpeedJitter = speedKmh > 95 ? Math.min(0.018, (speedKmh - 95) * 0.00022) : 0;
+      const surfaceJitter = (surfaceType === 'rough' || surfaceType === 'dirt') && speedKmh > 12 ? 0.016 : 0;
+      const totalJitter = shakeMag + highSpeedJitter + surfaceJitter;
+      if (totalJitter > 0.004) {
+        camera.position.x += (Math.random() - 0.5) * totalJitter;
+        camera.position.y += (Math.random() - 0.5) * totalJitter * 0.65;
+      }
+    }
     if (shakeMag > 0.004) {
-      camera.position.x += (Math.random() - 0.5) * shakeMag;
-      camera.position.y += (Math.random() - 0.5) * shakeMag * 0.7;
       shakeMag *= Math.exp(-12 * dt);
     } else {
       shakeMag = 0;
@@ -139,6 +154,7 @@ export function createCameraSystem(camera) {
     cycleMode,
     setMode,
     getMode,
+    setEffectsEnabled,
     snapToCar,
     addShake,
     update,

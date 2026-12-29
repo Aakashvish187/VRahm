@@ -19,7 +19,7 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     for (let i = 0; i < p.q.length - 1; i++) {
       const a = p.q[i];
       const b = p.q[i + 1];
-      const seg = { ax: a.x, az: a.y, bx: b.x, bz: b.y, halfW: p.w * 0.5 + 2.2 };
+      const seg = { ax: a.x, az: a.y, bx: b.x, bz: b.y, halfW: p.w * 0.5 + 2.2, roadW: p.w };
       const minI = Math.floor(Math.min(a.x, b.x) / CELL);
       const maxI = Math.floor(Math.max(a.x, b.x) / CELL);
       const minJ = Math.floor(Math.min(a.y, b.y) / CELL);
@@ -73,6 +73,8 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
   let manualGearIndex = 1; // 1..6 forward, -1=R
   let driftMode = false;
   let currentElevationY = 0;
+  let prevElevationY = 0;
+  let heaveVel = 0;
   let smoothThrottle = 0;
   let collisionCooldown = 0;
 
@@ -88,6 +90,7 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     pitch: 0,
     roll: 0,
     heave: 0,
+    surfaceType: 'asphalt',
     gear: '1',
     gearIndex: 1,
     transmissionMode: 'MANUAL',
@@ -255,7 +258,7 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
 
   function step(dt, input, solid, trafficList) {
     const rawThrottle = Math.max(0, input.go);
-    smoothThrottle += (rawThrottle - smoothThrottle) * Math.min(1, 7.5 * dt);
+    smoothThrottle += (rawThrottle - smoothThrottle) * Math.min(1, 11.5 * dt);
     const throttle = rawThrottle > 0 ? smoothThrottle : 0;
     const brakeInput = Math.max(0, -input.go);
     const steerInput = input.turn; // +1 left, -1 right
@@ -271,9 +274,34 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
 
     const speedAbs = Math.abs(vForward);
 
-    // Road boundary check
+    // Road boundary & surface type detection
     const roadInfo = nearestRoadInfo(state.x, state.z);
     state.offRoad = !roadInfo.onRoad;
+    const rawWet =
+      input.wetFactor ??
+      (input.wetRoads ? 1 : undefined) ??
+      globalThis?.window?.__vrahmRoadWeather?.getWetness?.() ??
+      0;
+    const wetFactor = Math.max(0, Math.min(1, Number(rawWet) || 0));
+    if (state.offRoad) {
+      state.surfaceType = 'rough';
+    } else if (roadInfo.bestSeg && roadInfo.bestSeg.roadW <= 3) {
+      state.surfaceType = 'dirt';
+    } else if (wetFactor > 0.15) {
+      state.surfaceType = 'wet_asphalt';
+    } else {
+      state.surfaceType = 'asphalt';
+    }
+    const surfaceParams = {
+      asphalt: { grip: 1.0, drag: 1.0, brake: 1.0 },
+      wet_asphalt: {
+        grip: 1.0 - wetFactor * 0.28,
+        drag: 1.0 + wetFactor * 0.06,
+        brake: 1.0 - wetFactor * 0.16,
+      },
+      dirt: { grip: 0.62, drag: 1.85, brake: 0.76 },
+      rough: { grip: 0.55, drag: 2.4, brake: 0.72 },
+    }[state.surfaceType];
 
     // Longitudinal forces using realistic gear ratios
     let accel = 0;
@@ -319,12 +347,12 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     // Brake-first priority: Brake ALWAYS slows the vehicle; Reverse only accelerates via Accelerator in R
     if (effectiveHandbrake) {
       state.braking = true;
-      accel = -Math.sign(vForward) * profile.handbrakeDecel;
+      accel = -Math.sign(vForward) * profile.handbrakeDecel * surfaceParams.brake;
       if (speedAbs < 0.45) vForward = 0;
     } else if (brakeInput > 0) {
       state.braking = true;
       if (speedAbs > 0.35) {
-        accel = -Math.sign(vForward) * profile.brakeForce * brakeInput;
+        accel = -Math.sign(vForward) * profile.brakeForce * brakeInput * surfaceParams.brake;
       } else {
         vForward = 0;
         accel = 0;
@@ -332,23 +360,25 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     } else if (throttle > 0) {
       if (state.gearIndex === -1) {
         state.reversing = true;
-        accel = -profile.engineForce * 0.72 * throttle;
+        accel = -profile.engineForce * 0.72 * throttle * surfaceParams.grip;
       } else if (state.gearIndex === 0 || clutchHeld) {
         accel = 0; // Neutral / Park / Clutch held: zero propulsion
       } else {
         const gearFactor = Math.min(1.65, activeRatio / 1.45);
         const revLimiter = state.rpm >= profile.maxRpm * 0.97 ? 0.05 : 1.0;
-        accel = throttle * profile.engineForce * gearFactor * revLimiter;
+        accel = throttle * profile.engineForce * gearFactor * revLimiter * Math.min(1.0, surfaceParams.grip + 0.15);
       }
+    } else if (state.gearIndex > 0 && !clutchHeld && speedAbs > 0.5) {
+      // Natural engine braking off-throttle
+      accel = -Math.sign(vForward) * activeRatio * 0.42;
     }
     if (state.gearIndex === -1 && vForward < -0.1) {
       state.reversing = true;
     }
 
-    // Rolling + aero + off-road drag
-    const offRoadDrag = state.offRoad ? 2.4 : 0;
+    // Rolling + aero + surface drag
     const drag =
-      (profile.rollingDrag + offRoadDrag) * Math.sign(vForward) +
+      profile.rollingDrag * surfaceParams.drag * Math.sign(vForward) +
       profile.aeroDrag * vForward * speedAbs;
 
     const prevVForward = vForward;
@@ -376,12 +406,13 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     }
     const nextAngle = state.angle + yawRate * dt;
 
-    // Lateral tire grip damping (lower during handbrake or Drift Mode for controlled slide)
-    const grip = handbrake
+    // Lateral tire grip damping (lower during handbrake, Drift Mode, or wet/dirt surfaces)
+    const baseGrip = handbrake
       ? profile.handbrakeLateralGrip
       : driftMode
         ? profile.lateralGrip * 0.16
         : profile.lateralGrip;
+    const grip = baseGrip * surfaceParams.grip;
     vLateral *= Math.exp(-grip * dt);
     state.drifting = (driftMode || handbrake) && Math.abs(vLateral) > 0.8 && speedAbs > 4.5;
 
@@ -442,10 +473,16 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
       outVx *= damp;
       outVz *= damp;
 
-      // Separate vehicle out of obstacle to prevent embedding
+      // Separate vehicle out of obstacle to prevent embedding (with anti-stuck fallback)
       const pushOut = hit.penetration ? hit.penetration + 0.08 : 0.18;
-      state.x = resolvedX + hit.nx * pushOut;
-      state.z = resolvedZ + hit.nz * pushOut;
+      let sepX = resolvedX + hit.nx * pushOut;
+      let sepZ = resolvedZ + hit.nz * pushOut;
+      if (hit.type === 'building' && solid(sepX, sepZ)) {
+        sepX += hit.nx * 0.35;
+        sepZ += hit.nz * 0.35;
+      }
+      state.x = sepX;
+      state.z = sepZ;
       state.vx = outVx;
       state.vz = outVz;
 
@@ -474,18 +511,31 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
       state.vz = nextVz;
     }
 
-    // Wheel spin & suspension weight transfer
+    // Wheel spin & vehicle-specific spring-damper suspension weight transfer
     state.forwardSpeed = vForward;
     state.wheelSpin += (vForward * dt) / profile.wheelRadius;
 
+    const susp = profile.suspension || { stiffness: 1.0, damping: 0.85, pitchScale: 1.0, rollScale: 1.0 };
     const longG = (vForward - prevVForward) / Math.max(dt, 0.001);
-    const targetPitch = Math.max(-0.06, Math.min(0.06, -longG * 0.0025));
-    const targetRoll = Math.max(-0.08, Math.min(0.08, yawRate * speedAbs * 0.0035));
-    state.pitch += (targetPitch - state.pitch) * Math.min(1, 10 * dt);
-    state.roll += (targetRoll - state.roll) * Math.min(1, 10 * dt);
-    state.heave = state.offRoad
-      ? Math.sin(state.wheelSpin * 2.5) * 0.025 * Math.min(1, speedAbs / 6)
-      : 0;
+    const targetPitch = Math.max(-0.075, Math.min(0.075, -longG * 0.0026 * susp.pitchScale));
+    const targetRoll = Math.max(-0.095, Math.min(0.095, yawRate * speedAbs * 0.0036 * susp.rollScale));
+    const bodyRate = Math.min(1, 10 * susp.stiffness * dt);
+    state.pitch += (targetPitch - state.pitch) * bodyRate;
+    state.roll += (targetRoll - state.roll) * bodyRate;
+
+    // Elevation landing reaction + rough/dirt road surface bump excitation
+    const elevDelta = currentElevationY - prevElevationY;
+    prevElevationY = currentElevationY;
+    if (elevDelta < -0.025) {
+      heaveVel -= Math.min(0.55, Math.abs(elevDelta) * 1.8);
+    }
+    const surfaceBump =
+      state.surfaceType === 'rough' || state.surfaceType === 'dirt'
+        ? Math.sin(state.wheelSpin * 2.4) * 0.024 * Math.min(1, speedAbs / 6)
+        : 0;
+    const heaveAcc = -28 * susp.stiffness * state.heave - 9.2 * susp.damping * heaveVel;
+    heaveVel += heaveAcc * dt;
+    state.heave = Math.max(-0.08, Math.min(0.08, state.heave + heaveVel * dt + surfaceBump * 0.35));
 
     // Gear label & physical RPM from wheel speed + gear ratio + final drive
     if (state.gearIndex === -1) {

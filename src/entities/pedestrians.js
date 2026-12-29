@@ -130,6 +130,8 @@ export function createPedestrianSystem(scene, paths, solid) {
   return {
     setDensity,
     getVisibleCount: () => visibleCount,
+    getVisiblePositions: () =>
+      peds.filter((p) => p.m.visible).map((p) => p.m.position),
     update,
   };
 }

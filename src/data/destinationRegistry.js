@@ -14,6 +14,46 @@ const LANDMARK_DETAILS = {
     landmarkModelRef: '/models/landmarks/iskcon/iskcon_ahmedabad_lod0.glb',
     arrivalRadius: 46,
   },
+  'lm-grand-bhagwati': {
+    category: 'Shopping and Commercial',
+    description: 'The Grand Bhagwati (TGB) hotel & convention landmark on SG Highway, Bodakdev (approximate GLB model replacing OSM way/366277291).',
+    officialWebsite: null,
+    informationSource: 'OpenStreetMap + Verified Landmark Coordinates',
+    landmarkModelRef: '/models/landmarks/grand-bhagwati/model_lod0.glb',
+    arrivalRadius: 42,
+  },
+  'lm-rajpath-club': {
+    category: 'Entertainment & Club',
+    description: 'Rajpath Club landmark on SG Highway, Bodakdev (approximate GLB model replacing OSM way/366473370).',
+    officialWebsite: null,
+    informationSource: 'OpenStreetMap + Verified Landmark Coordinates',
+    landmarkModelRef: '/models/landmarks/rajpath-club/model_lod0.glb',
+    arrivalRadius: 44,
+  },
+  'lm-acropolis-mall': {
+    category: 'Shopping Mall',
+    description: 'Acropolis Mall on SG Highway, Thaltej (approximate GLB model replacing OSM way/366427999).',
+    officialWebsite: null,
+    informationSource: 'OpenStreetMap + Verified Landmark Coordinates',
+    landmarkModelRef: '/models/landmarks/acropolis-mall/model_lod0.glb',
+    arrivalRadius: 52,
+  },
+  'lm-iscon-mega-mall': {
+    category: 'Shopping Mall',
+    description: 'ISCON Mega Mall on SG Highway, Bodakdev (approximate GLB model replacing OSM way/366616742).',
+    officialWebsite: null,
+    informationSource: 'OpenStreetMap + Verified Landmark Coordinates',
+    landmarkModelRef: '/models/landmarks/iscon-mega-mall/model_lod0.glb',
+    arrivalRadius: 56,
+  },
+  'lm-shivalik-shilp': {
+    category: 'Commercial Building',
+    description: 'Shivalik Shilp commercial tower near ISKCON Cross Roads, SG Highway (approximate GLB model replacing OSM way/1006797249).',
+    officialWebsite: null,
+    informationSource: 'OpenStreetMap + Verified Landmark Coordinates',
+    landmarkModelRef: '/models/landmarks/shivalik-shilp/model_lod0.glb',
+    arrivalRadius: 48,
+  },
   'lm-bodakdev': {
     category: 'Commercial & Residential Locality',
     description: 'Core playable Zone 1 neighborhood in West Ahmedabad with 3,316 mapped OSM building footprints.',
@@ -135,7 +175,11 @@ export function createDestinationRegistry(propertyStore = null) {
     });
 
     const props = (propertyStore?.getAll?.() || []).map((p) => {
-      const ll = p.lat && p.lng ? { lat: p.lat, lng: p.lng } : localToLatLng(p.x, p.z);
+      const ll = p.fixedPlot
+        ? { lat: p.lat ?? null, lng: p.lng ?? null }
+        : p.lat && p.lng
+          ? { lat: p.lat, lng: p.lng }
+          : localToLatLng(p.x, p.z);
       const playable = isWithinPlayableBounds(p.x, p.z);
       return {
         id: p.id,
@@ -153,11 +197,11 @@ export function createDestinationRegistry(propertyStore = null) {
         destinationType: 'property',
         playable3D: playable,
         landmarkModelRef: p.modelUrl || null,
-        images: Array.isArray(p.photos) ? p.photos : [],
+        images: Array.isArray(p.images) ? p.images : Array.isArray(p.photos) ? p.photos : [],
         officialWebsite: p.website || null,
-        informationSource: p.verified ? 'Verified Builder Listing' : 'Demo Listing',
-        verificationStatus: p.verified ? 'Verified Property' : 'Demo Property',
-        hasInteractive3D: Boolean(p.modelUrl),
+        informationSource: p.verified ? 'Verified Builder Listing' : 'FICTIONAL DEMO — Not a real project',
+        verificationStatus: p.verified ? 'Verified Property' : 'DEMO / UNVERIFIED',
+        hasInteractive3D: Boolean(p.modelUrl || p.interiorModelUrl),
         propertyRef: p,
       };
     });

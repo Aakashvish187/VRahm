@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCityMaterials } from './materials.js';
+import { getSuppressedOsmIds, getSuppressedOsmIndices } from '../data/landmarkRegistry.js';
+import {
+  createDisplacedTerrainLOD,
+  createDisplacedStoneGeometry,
+} from '../graphics/materials/TerrainDisplacement.js';
 
 const CHUNK_SIZE = 350;
 
@@ -68,13 +73,9 @@ export function buildCity(scene, data, osmMeta = null) {
   const bMeta = osmMeta?.bMeta || [];
   const rMeta = osmMeta?.rMeta || [];
 
-  // Wide ground plane covering full Bodakdev dataset bounds
-  const groundGeo = new THREE.PlaneGeometry(9000, 9000);
-  groundGeo.rotateX(-Math.PI / 2);
-  const groundMesh = new THREE.Mesh(groundGeo, mats.ground);
-  groundMesh.position.y = -0.35;
-  groundMesh.receiveShadow = true;
-  scene.add(groundMesh);
+  // Distance-based LOD displaced terrain (never intersects roads, buildings, or landmarks)
+  const terrainLod = createDisplacedTerrainLOD(mats.ground);
+  scene.add(terrainLod);
 
   // Spatial chunks: key -> { cx, cz, group, bins: Map<matKey, BufferGeometry[]> }
   const chunks = new Map();
@@ -129,6 +130,10 @@ export function buildCity(scene, data, osmMeta = null) {
   const nodes = {};
   const treeCandidates = [];
   const lampCandidates = [];
+  const drainCandidates = [];
+  const manholeCandidates = [];
+  const reflectorCandidates = [];
+  const barrierCandidates = [];
 
   data.r.forEach(([w, flat], rIdx) => {
     const rm = rMeta[rIdx] || null;
@@ -148,13 +153,33 @@ export function buildCity(scene, data, osmMeta = null) {
       const midX = (p0.x + p1.x) / 2;
       const midY = (p0.y + p1.y) / 2;
 
-      // Main road segment
-      const roadGeo = new THREE.PlaneGeometry(segLen + w * 0.35, w);
+      // Main road segment with world-scale seamless UVs
+      const segW = segLen + w * 0.35;
+      const roadGeo = new THREE.PlaneGeometry(segW, w);
+      const uvAttr = roadGeo.attributes.uv;
+      const uvScale = 0.085;
+      for (let u = 0; u < uvAttr.count; u++) {
+        uvAttr.setXY(u, uvAttr.getX(u) * segW * uvScale, uvAttr.getY(u) * w * uvScale);
+      }
       roadGeo.rotateZ(angle);
       roadGeo.translate(midX, midY, 0);
       pushToChunk(roadGeo, matKey, y, midX, -midY);
 
-      // Major roads (w >= 10): add sidewalks, dashed center line, streetlights & trees
+      // Speed-breaker markings on collector roads (8m..14m)
+      if (w >= 8 && w < 14 && segLen >= 28 && !rm?.bridge && rIdx % 3 === 0) {
+        const nx = -dy / segLen;
+        const ny = dx / segLen;
+        const sbCount = Math.max(3, Math.floor((w - 1.5) / 1.8));
+        for (let sb = 0; sb < sbCount; sb++) {
+          const lat = (sb - (sbCount - 1) / 2) * 1.65;
+          const sbGeo = new THREE.PlaneGeometry(0.95, 0.7);
+          sbGeo.rotateZ(angle);
+          sbGeo.translate(midX + nx * lat, midY + ny * lat, 0);
+          pushToChunk(sbGeo, 'yellowMarking', y + 0.017, midX, -midY);
+        }
+      }
+
+      // Major roads (w >= 10): sidewalks, curbs, lane boundaries, markings, streetlights & trees
       if (w >= 10) {
         const swWidth = 2.0;
         const swOffset = w / 2 + swWidth / 2;
@@ -170,14 +195,67 @@ export function buildCity(scene, data, osmMeta = null) {
             0.06
           );
           pushToChunk(swGeo, 'sidewalk', 0, midX, -midY);
+
+          // Black/white striped Indian roadside curb
+          const curbGeo = new THREE.BoxGeometry(segLen + w * 0.25, 0.26, 0.18);
+          const curbUv = curbGeo.attributes.uv;
+          for (let u = 0; u < curbUv.count; u++) {
+            curbUv.setX(u, curbUv.getX(u) * Math.max(1, Math.round(segLen / 2.5)));
+          }
+          curbGeo.rotateZ(angle);
+          curbGeo.translate(
+            midX + nx * (w / 2 + 0.13) * side,
+            midY + ny * (w / 2 + 0.13) * side,
+            0.08
+          );
+          pushToChunk(curbGeo, 'curb', 0, midX, -midY);
+
+          // Solid white lane boundary inset 0.55m from curb
+          const edgeGeo = new THREE.PlaneGeometry(Math.max(1, segLen - 2), 0.16);
+          edgeGeo.rotateZ(angle);
+          edgeGeo.translate(
+            midX + nx * (w / 2 - 0.55) * side,
+            midY + ny * (w / 2 - 0.55) * side,
+            0
+          );
+          pushToChunk(edgeGeo, 'laneMarking', y + 0.014, midX, -midY);
         }
 
-        // Dashed center markings (or raised divider on wide arterial roads >= 16m)
+        // Raised road divider + cat's-eye reflectors on wide arterial roads >= 16m
         if (w >= 16 && segLen >= 18 && !rm?.bridge) {
-          const divGeo = new THREE.BoxGeometry(Math.max(4, segLen - 8), 0.36, 0.24);
+          const divLen = Math.max(4, segLen - 8);
+          const divGeo = new THREE.BoxGeometry(divLen, 0.36, 0.24);
           divGeo.rotateZ(angle);
           divGeo.translate(midX, midY, 0.12);
           pushToChunk(divGeo, 'divider', 0, midX, -midY);
+
+          // Multi-lane dashed lane dividers at ±w/4
+          const dashStep = 9;
+          const count = Math.floor(segLen / dashStep);
+          for (const laneSide of [-1, 1]) {
+            const laneOff = (w / 4) * laneSide;
+            for (let d = 0; d < count; d++) {
+              const t = (d + 0.5) / Math.max(1, count);
+              const lx = p0.x + dx * t + nx * laneOff;
+              const ly = p0.y + dy * t + ny * laneOff;
+              const dashGeo = new THREE.PlaneGeometry(3.8, 0.18);
+              dashGeo.rotateZ(angle);
+              dashGeo.translate(lx, ly, 0);
+              pushToChunk(dashGeo, 'laneMarking', y + 0.015, lx, -ly);
+            }
+          }
+
+          // Cat's-eye reflectors along divider
+          const refCount = Math.floor(divLen / 12);
+          for (let rf = 0; rf < refCount; rf++) {
+            const t = (rf + 0.5) / Math.max(1, refCount);
+            reflectorCandidates.push({
+              x: p0.x + dx * t,
+              z: -(p0.y + dy * t),
+              y: 0.25,
+              angle,
+            });
+          }
         } else {
           const dashStep = 9;
           const dashLen = 4;
@@ -193,10 +271,28 @@ export function buildCity(scene, data, osmMeta = null) {
           }
         }
 
-        // Zebra crossing + stop line near major arterial intersections
+        // Roadside parallel parking bay markings on 12m..15.9m commercial/collector roads
+        if (w >= 12 && w < 16 && segLen >= 26 && !rm?.bridge) {
+          const bayStep = 6.0;
+          const bays = Math.min(4, Math.floor((segLen - 12) / bayStep));
+          for (let b = 0; b <= bays; b++) {
+            const distFromStart = 6 + b * bayStep;
+            const t = distFromStart / segLen;
+            const bx = p0.x + dx * t + nx * (w / 2 - 1.3);
+            const by = p0.y + dy * t + ny * (w / 2 - 1.3);
+            const tickGeo = new THREE.PlaneGeometry(0.16, 1.4);
+            tickGeo.rotateZ(angle);
+            tickGeo.translate(bx, by, 0);
+            pushToChunk(tickGeo, 'laneMarking', y + 0.015, bx, -by);
+          }
+        }
+
+        // Zebra crossing + stop line + direction arrow near major arterial intersections
         if (w >= 14 && segLen >= 24 && !rm?.bridge) {
-          const zx = p1.x - (dx / segLen) * 5.2;
-          const zy = p1.y - (dy / segLen) * 5.2;
+          const ux = dx / segLen;
+          const uy = dy / segLen;
+          const zx = p1.x - ux * 5.2;
+          const zy = p1.y - uy * 5.2;
           const stripeCount = Math.max(4, Math.floor((w - 2) / 1.4));
           for (let s = 0; s < stripeCount; s++) {
             const lat = (s - (stripeCount - 1) / 2) * 1.25;
@@ -205,9 +301,25 @@ export function buildCity(scene, data, osmMeta = null) {
             stripeGeo.translate(zx + nx * lat, zy + ny * lat, 0);
             pushToChunk(stripeGeo, 'laneMarking', y + 0.018, zx, -zy);
           }
+
+          // Stop line 8.2m before junction
+          const sx = p1.x - ux * 8.2;
+          const sy = p1.y - uy * 8.2;
+          const stopGeo = new THREE.PlaneGeometry(0.55, Math.max(3, w * 0.44));
+          stopGeo.rotateZ(angle);
+          stopGeo.translate(sx + nx * (w * 0.24), sy + ny * (w * 0.24), 0);
+          pushToChunk(stopGeo, 'laneMarking', y + 0.018, sx, -sy);
+
+          // Direction arrow 12.5m before junction
+          const ax = p1.x - ux * 12.5 + nx * (w * 0.24);
+          const ay = p1.y - uy * 12.5 + ny * (w * 0.24);
+          const arrowGeo = new THREE.PlaneGeometry(2.8, 1.3);
+          arrowGeo.rotateZ(angle);
+          arrowGeo.translate(ax, ay, 0);
+          pushToChunk(arrowGeo, 'arrowMarking', y + 0.019, ax, -ay);
         }
 
-        // Streetlights & roadside trees every ~45m (skip on elevated bridge ways)
+        // Streetlights, drain covers, manholes, barriers & roadside trees (skip on elevated bridge ways)
         const propStep = 45;
         const propCount = rm?.bridge ? 0 : Math.floor(segLen / propStep);
         for (let k = 0; k < propCount; k++) {
@@ -220,11 +332,30 @@ export function buildCity(scene, data, osmMeta = null) {
             z: worldZ - ny * (w / 2 + 0.9),
             angle: angle,
           });
-          if (k % 2 === 0) {
+          drainCandidates.push({
+            x: px + nx * (w / 2 - 0.42),
+            z: worldZ - ny * (w / 2 - 0.42),
+            y: y + 0.012,
+            angle,
+          });
+          if (k % 2 === 1) {
+            manholeCandidates.push({
+              x: px - nx * (w / 2 - 1.1),
+              z: worldZ + ny * (w / 2 - 1.1),
+              y: y + 0.012,
+            });
+          } else {
             treeCandidates.push({
               x: px - nx * (w / 2 + 2.9),
               z: worldZ + ny * (w / 2 + 2.9),
               scale: 0.65 + Math.random() * 0.3,
+            });
+          }
+          if (w >= 18 && k % 2 === 0) {
+            barrierCandidates.push({
+              x: px - nx * (w / 2 + 0.35),
+              z: worldZ + ny * (w / 2 + 0.35),
+              angle,
             });
           }
         }
@@ -252,6 +383,8 @@ export function buildCity(scene, data, osmMeta = null) {
   });
 
   // Buildings (D.b) + 50x50m collision & selection hash grid
+  const suppressedIds = getSuppressedOsmIds();
+  const suppressedIndices = getSuppressedOsmIndices();
   const grid = {};
   const buildingsById = new Map();
   data.b.forEach(([h, flat], idx) => {
@@ -266,24 +399,27 @@ export function buildCity(scene, data, osmMeta = null) {
     const maxZ = Math.max(...zs);
     const cx = (minX + maxX) / 2;
     const cz = (minZ + maxZ) / 2;
-    // Skip generic OSM box where detailed ISKCON Temple GLB LOD sits (-594, 1041)
-    const isIskconFootprint = Math.hypot(cx + 594, cz - 1041) < 48;
+    const bm = bMeta[idx] || null;
+    // Suppress duplicate generic OSM extrusion where a verified detailed landmark GLB sits
+    const isSuppressedLandmark =
+      suppressedIndices.has(idx) ||
+      (bm?.osmId && suppressedIds.has(bm.osmId)) ||
+      Math.hypot(cx + 594, cz - 1041) < 48;
 
     const shape = new THREE.Shape(a);
     const geo = new THREE.ExtrudeGeometry(shape, {
       depth: h,
       bevelEnabled: false,
     });
-    const bm = bMeta[idx] || null;
     let styleIdx = idx % mats.buildings.length;
     if (h > 18 || bm?.office) styleIdx = idx % 2 === 0 ? 2 : 6; // Blue or Green glass office tower
     else if (bm?.shop || bm?.amenity) styleIdx = 4; // Ochre retail/commercial
     else if (h <= 7.5) styleIdx = idx % 3 === 0 ? 5 : idx % 3 === 1 ? 1 : 7; // Sage, Terracotta, or Sandstone
-    if (!isIskconFootprint) {
+    if (!isSuppressedLandmark) {
       pushToChunk(geo, `building_${styleIdx}`, 0, a[0].x, -a[0].y);
     }
 
-    if (!isIskconFootprint && h >= 6 && maxX - minX > 4 && maxZ - minZ > 4) {
+    if (!isSuppressedLandmark && h >= 6 && maxX - minX > 4 && maxZ - minZ > 4) {
       const rw = Math.min(18, (maxX - minX) * 0.42);
       const rd = Math.min(18, (maxZ - minZ) * 0.42);
       const roofGeo = new THREE.BoxGeometry(rw, 0.7, rd);
@@ -297,9 +433,32 @@ export function buildCity(scene, data, osmMeta = null) {
         tankGeo.translate(cx + rw * 0.28, -(cz - rd * 0.22), h + 1.35);
         pushToChunk(tankGeo, 'waterTank', 0, cx, cz);
       }
+
+      // Projecting residential balconies on multi-storey apartments
+      if (!bm?.office && h >= 8.5 && h <= 24 && idx % 2 === 1 && maxX - minX > 6 && maxZ - minZ > 6) {
+        const bw = Math.min(10, (maxX - minX) * 0.55);
+        const bd = (maxZ - minZ) * 0.5 + 0.55;
+        const levels = Math.min(4, Math.floor((h - 3.5) / 3.4));
+        for (let lv = 1; lv <= levels; lv++) {
+          const balGeo = new THREE.BoxGeometry(bw, 1.1, 0.24);
+          balGeo.translate(cx, -(cz + bd), lv * 3.4);
+          pushToChunk(balGeo, 'rooftop', 0, cx, cz);
+        }
+      }
+    }
+    // Compound walls around selected residential & institutional plots
+    if (!isSuppressedLandmark && !bm?.shop && h >= 4 && maxX - minX > 8 && maxZ - minZ > 8 && idx % 4 === 0) {
+      const cw = Math.min(28, maxX - minX + 1.6);
+      const cd = Math.min(28, maxZ - minZ + 1.6);
+      const wallF = new THREE.BoxGeometry(cw, 0.22, 1.05);
+      wallF.translate(cx, -(cz + cd * 0.5), 0.52);
+      pushToChunk(wallF, 'sidewalk', 0, cx, cz);
+      const wallB = new THREE.BoxGeometry(cw, 0.22, 1.05);
+      wallB.translate(cx, -(cz - cd * 0.5), 0.52);
+      pushToChunk(wallB, 'sidewalk', 0, cx, cz);
     }
     // Ground-floor commercial podium trim on shops/amenities/towers
-    if (!isIskconFootprint && (bm?.shop || bm?.amenity || (h >= 14 && idx % 3 === 0)) && maxX - minX > 5 && maxZ - minZ > 5) {
+    if (!isSuppressedLandmark && (bm?.shop || bm?.amenity || (h >= 14 && idx % 3 === 0)) && maxX - minX > 5 && maxZ - minZ > 5) {
       const pw = Math.min(26, (maxX - minX) * 0.88);
       const pd = Math.min(26, (maxZ - minZ) * 0.88);
       const podGeo = new THREE.BoxGeometry(pw, pd, 3.2);
@@ -339,7 +498,10 @@ export function buildCity(scene, data, osmMeta = null) {
     asphalt: { mat: mats.asphalt, cast: false, receive: true },
     dirtRoad: { mat: mats.dirtRoad, cast: false, receive: true },
     sidewalk: { mat: mats.sidewalk, cast: false, receive: true },
+    curb: { mat: mats.curb, cast: false, receive: true },
     laneMarking: { mat: mats.laneMarking, cast: false, receive: false },
+    yellowMarking: { mat: mats.yellowMarking, cast: false, receive: false },
+    arrowMarking: { mat: mats.arrowMarking, cast: false, receive: false },
     building_0: { mat: mats.buildings[0], cast: true, receive: true },
     building_1: { mat: mats.buildings[1], cast: true, receive: true },
     building_2: { mat: mats.buildings[2], cast: true, receive: true },
@@ -459,14 +621,17 @@ export function buildCity(scene, data, osmMeta = null) {
     scene.add(trunks, canopies, shrubs);
   }
 
-  // Instanced streetlights
+  // Instanced streetlights + concrete foundations
   const validLamps = lampCandidates.filter((l) => !solid(l.x, l.z)).slice(0, 600);
   if (validLamps.length > 0) {
+    const baseGeo = new THREE.BoxGeometry(0.42, 0.34, 0.42);
+    baseGeo.translate(0, 0.17, 0);
     const poleGeo = new THREE.CylinderGeometry(0.08, 0.12, 5.5, 6);
     poleGeo.translate(0, 2.75, 0);
     const bulbGeo = new THREE.BoxGeometry(0.45, 0.16, 0.25);
     bulbGeo.translate(0, 5.5, 0);
 
+    const bases = new THREE.InstancedMesh(baseGeo, mats.sidewalk, validLamps.length);
     const poles = new THREE.InstancedMesh(poleGeo, mats.pole, validLamps.length);
     const bulbs = new THREE.InstancedMesh(bulbGeo, mats.lampGlow, validLamps.length);
 
@@ -476,10 +641,93 @@ export function buildCity(scene, data, osmMeta = null) {
       dummy.rotation.y = -l.angle;
       dummy.scale.setScalar(1);
       dummy.updateMatrix();
+      bases.setMatrixAt(idx, dummy.matrix);
       poles.setMatrixAt(idx, dummy.matrix);
       bulbs.setMatrixAt(idx, dummy.matrix);
     });
-    scene.add(poles, bulbs);
+    scene.add(bases, poles, bulbs);
+  }
+
+  // Instanced drain covers, manholes, divider reflectors, and arterial barriers
+  const dummyProp = new THREE.Object3D();
+  const validDrains = drainCandidates.slice(0, 700);
+  if (validDrains.length > 0) {
+    const drainGeo = new THREE.BoxGeometry(0.85, 0.02, 0.48);
+    const drains = new THREE.InstancedMesh(drainGeo, mats.ironCover, validDrains.length);
+    validDrains.forEach((d, idx) => {
+      dummyProp.position.set(d.x, d.y, d.z);
+      dummyProp.rotation.set(0, -d.angle, 0);
+      dummyProp.scale.setScalar(1);
+      dummyProp.updateMatrix();
+      drains.setMatrixAt(idx, dummyProp.matrix);
+    });
+    scene.add(drains);
+  }
+
+  const validManholes = manholeCandidates.slice(0, 400);
+  if (validManholes.length > 0) {
+    const mhGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.02, 12);
+    const manholes = new THREE.InstancedMesh(mhGeo, mats.ironCover, validManholes.length);
+    validManholes.forEach((m, idx) => {
+      dummyProp.position.set(m.x, m.y, m.z);
+      dummyProp.rotation.set(0, 0, 0);
+      dummyProp.scale.setScalar(1);
+      dummyProp.updateMatrix();
+      manholes.setMatrixAt(idx, dummyProp.matrix);
+    });
+    scene.add(manholes);
+  }
+
+  const validReflectors = reflectorCandidates.slice(0, 900);
+  if (validReflectors.length > 0) {
+    const refGeo = new THREE.BoxGeometry(0.14, 0.04, 0.14);
+    const reflectors = new THREE.InstancedMesh(refGeo, mats.reflector, validReflectors.length);
+    validReflectors.forEach((r, idx) => {
+      dummyProp.position.set(r.x, r.y, r.z);
+      dummyProp.rotation.set(0, -r.angle, 0);
+      dummyProp.scale.setScalar(1);
+      dummyProp.updateMatrix();
+      reflectors.setMatrixAt(idx, dummyProp.matrix);
+    });
+    scene.add(reflectors);
+  }
+
+  const validBarriers = barrierCandidates.filter((b) => !solid(b.x, b.z)).slice(0, 350);
+  if (validBarriers.length > 0) {
+    const barGeo = new THREE.BoxGeometry(6.0, 0.65, 0.14);
+    barGeo.translate(0, 0.45, 0);
+    const barriers = new THREE.InstancedMesh(barGeo, mats.barrier, validBarriers.length);
+    validBarriers.forEach((b, idx) => {
+      dummyProp.position.set(b.x, 0, b.z);
+      dummyProp.rotation.set(0, -b.angle, 0);
+      dummyProp.scale.setScalar(1);
+      dummyProp.updateMatrix();
+      barriers.setMatrixAt(idx, dummyProp.matrix);
+    });
+    scene.add(barriers);
+  }
+
+  // Landscaped displaced stone boulders along outer park/greenery edges (single draw call)
+  const stoneSpots = [];
+  for (const poly of data.g) {
+    if (stoneSpots.length >= 90 || !poly || poly.length < 4) continue;
+    const sx = poly[0];
+    const sz = -poly[1];
+    if (!solid(sx, sz)) stoneSpots.push({ x: sx, z: sz });
+  }
+  if (stoneSpots.length > 0) {
+    const stoneGeo = createDisplacedStoneGeometry(0.62);
+    const stones = new THREE.InstancedMesh(stoneGeo, mats.rooftop, stoneSpots.length);
+    stones.castShadow = true;
+    stones.receiveShadow = true;
+    stoneSpots.forEach((sp, idx) => {
+      dummyProp.position.set(sp.x, -0.05, sp.z);
+      dummyProp.rotation.set(0, idx * 1.37, 0);
+      dummyProp.scale.setScalar(0.8 + (idx % 3) * 0.25);
+      dummyProp.updateMatrix();
+      stones.setMatrixAt(idx, dummyProp.matrix);
+    });
+    scene.add(stones);
   }
 
   // Real OSM POI Labels (D.t)

@@ -1,0 +1,36 @@
+{
+  "name": "rajpath-club",
+  "status": "APPROXIMATE - needs verification",
+  "units": "metres",
+  "up": "+Y",
+  "front": "+Z",
+  "origin": "ground level, near the entrance facade",
+  "boundsIncludingPaving_xyz": [
+    26.0,
+    9.6,
+    19.0
+  ],
+  "latitude": null,
+  "longitude": null,
+  "headingDeg": null,
+  "textures": "none (flat PBR colours)",
+  "lods": {
+    "lod0": {
+      "triangles": 3548,
+      "bytes": 309664
+    },
+    "lod1": {
+      "triangles": 2460,
+      "bytes": 218280
+    },
+    "lod2": {
+      "triangles": 712,
+      "bytes": 68508
+    }
+  },
+  "knownInaccuracies": [
+    "Dimensions estimated from one photo",
+    "Sides and rear are not from any reference",
+    "Official logo not modelled"
+  ]
+}

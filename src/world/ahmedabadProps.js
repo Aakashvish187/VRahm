@@ -152,8 +152,16 @@ export function createAhmedabadProps(scene, paths, solid) {
     ['MOBILE POINT', '#2e4053'],
   ];
   let shops = 0;
+  let vendors = 0;
   const shopWallMat = new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.85 });
-  const shopGlassMat = new THREE.MeshStandardMaterial({ color: 0x6ea0b8, roughness: 0.25, metalness: 0.35 });
+  const shopGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x6ea0b8,
+    emissive: 0xffd28a,
+    emissiveIntensity: 0.05,
+    roughness: 0.25,
+    metalness: 0.35,
+  });
+  const signMatsNight = [];
   for (let i = 0; i < major.length && shops < 14; i += 2) {
     const p = major[i];
     const a = p.q[0];
@@ -179,10 +187,17 @@ export function createAhmedabadProps(scene, paths, solid) {
     );
     awning.position.set(-2.1, 2.35, 0);
     awning.rotation.z = 0.22;
-    const sign = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.2, 0.75),
-      new THREE.MeshBasicMaterial({ map: makeGujaratiSignTexture(label, 'GENERIC SHOP (DEMO)', awningHex), side: THREE.DoubleSide })
-    );
+    const signTex = makeGujaratiSignTexture(label, 'GENERIC SHOP (DEMO)', awningHex);
+    const signMat = new THREE.MeshStandardMaterial({
+      map: signTex,
+      emissiveMap: signTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.08,
+      roughness: 0.5,
+      side: THREE.DoubleSide,
+    });
+    signMatsNight.push(signMat);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 0.75), signMat);
     sign.position.set(-1.76, 2.85, 0);
     sign.rotation.y = -Math.PI / 2;
     g.add(body, glass, awning, sign);
@@ -190,7 +205,43 @@ export function createAhmedabadProps(scene, paths, solid) {
     g.rotation.y = ang;
     scene.add(g);
     shops++;
+
+    // Street vendor stall on opposite sidewalk shoulder
+    const vx = a.x + dx * 20 - dz * (p.w / 2 + 1.4);
+    const vz = a.y + dz * 20 + dx * (p.w / 2 + 1.4);
+    if (vendors < 12 && (!solid || !solid(vx, vz))) {
+      const vg = new THREE.Group();
+      const cart = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 1.7), benchMat);
+      cart.position.y = 0.55;
+      const canopy = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 0.1, 2.0),
+        new THREE.MeshStandardMaterial({ color: vendors % 2 === 0 ? 0xe67e22 : 0x2980b9, roughness: 0.7 })
+      );
+      canopy.position.y = 2.05;
+      const vp1 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 5), poleMat);
+      vp1.position.set(0.45, 1.3, 0.75);
+      const vp2 = vp1.clone();
+      vp2.position.set(-0.45, 1.3, -0.75);
+      vg.add(cart, canopy, vp1, vp2);
+      vg.position.set(vx, 0, vz);
+      vg.rotation.y = ang;
+      scene.add(vg);
+      vendors++;
+    }
   }
 
-  return { busStops, autoStands, signs, zebraCrossings: Math.floor(zebraSpots.length / 5), shops };
+  return {
+    busStops,
+    autoStands,
+    signs,
+    zebraCrossings: Math.floor(zebraSpots.length / 5),
+    shops,
+    vendors,
+    setNightMode(isNight) {
+      shopGlassMat.emissiveIntensity = isNight ? 0.85 : 0.05;
+      for (const sm of signMatsNight) {
+        sm.emissiveIntensity = isNight ? 0.72 : 0.08;
+      }
+    },
+  };
 }

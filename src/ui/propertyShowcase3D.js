@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { escapeHtml, safeHttpUrl } from '../utils/sanitize.js';
 import { trackEvent } from '../analytics/eventTracker.js';
+import { AHMEDABAD_LANDMARKS, getDistanceKm } from '../data/ahmedabadZones.js';
 
 const SAVED_PROPS_KEY = 'va_saved_properties_v1';
 
@@ -35,11 +36,15 @@ export function createPropertyShowcase3D({ propertyStore, onNavigateTo, onTourFl
   const titleEl = document.getElementById('sc-title');
   const welcomeEl = document.getElementById('sc-welcome');
   const badgeEl = document.getElementById('sc-badge');
+  const demoWarningEl = document.getElementById('sc-demo-warning');
+  const shareBtn = document.getElementById('sc-btn-share');
   const saveBtn = document.getElementById('sc-btn-save');
   const metaEl = document.getElementById('sc-meta');
   const stageEl = document.getElementById('sc-3d-stage');
   const canvasEl = document.getElementById('sc-3d-canvas');
   const modelStatusEl = document.getElementById('sc-3d-status');
+  const camBarEl = document.getElementById('sc-3d-cam-bar');
+  const toolBarEl = document.getElementById('sc-3d-tool-bar');
   const spinBtn = document.getElementById('sc-btn-spin');
   const zoomInBtn = document.getElementById('sc-btn-zoom-in');
   const zoomOutBtn = document.getElementById('sc-btn-zoom-out');
@@ -47,6 +52,9 @@ export function createPropertyShowcase3D({ propertyStore, onNavigateTo, onTourFl
   const camFrontBtn = document.getElementById('sc-cam-front');
   const camAerialBtn = document.getElementById('sc-cam-aerial');
   const camSideBtn = document.getElementById('sc-cam-side');
+  const camResetBtn = document.getElementById('sc-cam-reset');
+  const amenitiesPanelEl = document.getElementById('sc-amenities-panel');
+  const locationBarEl = document.getElementById('sc-location-bar');
   const galleryEl = document.getElementById('sc-gallery');
   const openGalleryBtn = document.getElementById('sc-btn-open-gallery');
   const floorPlansEl = document.getElementById('sc-floorplans');
@@ -114,31 +122,41 @@ export function createPropertyShowcase3D({ propertyStore, onNavigateTo, onTourFl
     if (renderer || webglFailed) return;
     try {
       const width = stageEl.clientWidth || 520;
-      const height = stageEl.clientHeight || 260;
+      const height = stageEl.clientHeight || 300;
       renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, alpha: true });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.setSize(width, height, false);
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
       scene = new THREE.Scene();
       scene.background = new THREE.Color(0x14171a);
 
       camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 500);
-      camera.position.set(14, 10, 14);
+      camera.position.set(14, 9, 14);
 
       controls = new OrbitControls(camera, canvasEl);
       controls.enableDamping = true;
+      controls.enablePan = true;
       controls.dampingFactor = 0.08;
       controls.autoRotate = autoSpin;
-      controls.autoRotateSpeed = 1.6;
+      controls.autoRotateSpeed = 1.4;
 
-      const hemi = new THREE.HemisphereLight(0xf5f1e8, 0x1c1f22, 1.15);
+      const hemi = new THREE.HemisphereLight(0xf5f1e8, 0x1c1f22, 1.2);
       scene.add(hemi);
-      const dir = new THREE.DirectionalLight(0xfff4d8, 1.3);
+      const dir = new THREE.DirectionalLight(0xfff4d8, 1.4);
       dir.position.set(12, 20, 10);
+      dir.castShadow = true;
+      dir.shadow.mapSize.set(1024, 1024);
       scene.add(dir);
 
-      const grid = new THREE.GridHelper(24, 24, 0xc9a24d, 0x2c3238);
-      scene.add(grid);
+      const pedestal = new THREE.Mesh(
+        new THREE.CircleGeometry(14, 48),
+        new THREE.MeshStandardMaterial({ color: 0x1d2227, roughness: 0.9, metalness: 0.05 })
+      );
+      pedestal.rotation.x = -Math.PI / 2;
+      pedestal.receiveShadow = true;
+      scene.add(pedestal);
     } catch {
       webglFailed = true;
       modelStatusEl.textContent = 'WebGL unavailable on this device. Showing verified photographs below.';
@@ -182,28 +200,41 @@ export function createPropertyShowcase3D({ propertyStore, onNavigateTo, onTourFl
     controls.update();
   }
 
-  function load3DModel(modelUrl) {
+  function load3DModel(modelUrl, isInterior = false) {
     ensureRenderer();
     if (webglFailed) return;
     disposeModel();
     resizeRenderer();
 
     if (!modelUrl) {
-      modelStatusEl.textContent =
-        '3D building model not uploaded by builder. Showing verified project data & photographs.';
+      if (canvasEl) canvasEl.style.visibility = 'hidden';
+      if (camBarEl) camBarEl.hidden = true;
+      if (toolBarEl) toolBarEl.hidden = true;
+      modelStatusEl.innerHTML = isInterior
+        ? '<b style="color:var(--gold);font-size:15px;margin-bottom:4px">Interior Model Unavailable</b><span>An interactive 3D interior has not been provided by the builder.</span>'
+        : '<b style="color:var(--gold);font-size:15px;margin-bottom:4px">3D Experience Coming Soon</b><span>An interactive property model has not yet been provided by the builder.</span>';
       modelStatusEl.hidden = false;
       return;
     }
 
-    modelStatusEl.textContent = 'Loading builder 3D model...';
+    if (canvasEl) canvasEl.style.visibility = 'visible';
+    if (camBarEl) camBarEl.hidden = false;
+    if (toolBarEl) toolBarEl.hidden = false;
+    modelStatusEl.textContent = isInterior ? 'Loading 3D interior model...' : 'Loading builder 3D model...';
     modelStatusEl.hidden = false;
 
     const loader = new GLTFLoader();
     loader.load(
       modelUrl,
       (gltf) => {
-        if (!activeProj || activeProj.modelUrl !== modelUrl) return;
+        if (!activeProj) return;
         loadedGroup = gltf.scene;
+        loadedGroup.traverse((c) => {
+          if (c.isMesh) {
+            c.castShadow = true;
+            c.receiveShadow = true;
+          }
+        });
         const box = new THREE.Box3().setFromObject(loadedGroup);
         const size = box.getSize(new THREE.Vector3());
         const center = box.getCenter(new THREE.Vector3());
@@ -213,12 +244,13 @@ export function createPropertyShowcase3D({ propertyStore, onNavigateTo, onTourFl
         loadedGroup.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
         scene.add(loadedGroup);
         controls.target.set(0, size.y * scale * 0.4, 0);
-        camera.position.set(12, 8, 12);
+        camera.position.set(isInterior ? 6 : 12, isInterior ? 4 : 8, isInterior ? 6 : 12);
         controls.update();
         modelStatusEl.hidden = true;
       },
       undefined,
       () => {
+        if (canvasEl) canvasEl.style.visibility = 'hidden';
         modelStatusEl.textContent = 'Unable to load 3D model. Showing available photographs below.';
         modelStatusEl.hidden = false;
       }
@@ -301,8 +333,22 @@ export function createPropertyShowcase3D({ propertyStore, onNavigateTo, onTourFl
       badgeEl.textContent = 'VERIFIED BUILDER LISTING';
     }
 
+    if (demoWarningEl) demoWarningEl.hidden = !proj.isDemo;
+
     updateSaveButton();
     metaEl.textContent = `By ${proj.builderName || 'Information not available'} • ${proj.category || 'Property'} (${proj.status || 'Active'}) • ${proj.locality || 'Ahmedabad'}`;
+
+    if (locationBarEl && Number.isFinite(proj.lat) && Number.isFinite(proj.lng)) {
+      const nearest = AHMEDABAD_LANDMARKS
+        .map((lm) => ({ name: lm.name, d: getDistanceKm(proj.lat, proj.lng, lm.lat, lm.lng) }))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, 2)
+        .map((x) => `${escapeHtml(x.name)} (${x.d.toFixed(1)} km)`)
+        .join(' • ');
+      locationBarEl.innerHTML = `<b>Location:</b> ${proj.lat.toFixed(5)}° N, ${proj.lng.toFixed(5)}° E &bull; <b>Nearby:</b> ${nearest}`;
+    } else if (locationBarEl) {
+      locationBarEl.textContent = `Location: ${proj.locality || 'Bodakdev, Ahmedabad'}`;
+    }
 
     const imgs = Array.isArray(proj.images) && proj.images.length ? proj.images : [];
     const sourceLabel = badgeEl.textContent;
@@ -386,7 +432,42 @@ export function createPropertyShowcase3D({ propertyStore, onNavigateTo, onTourFl
 
     formStatusEl.textContent = '';
     formEl.reset();
-    load3DModel(proj.modelUrl || '');
+
+    const hasInteriorModel = Boolean(proj.interiorModelUrl);
+    const hasPlans = activeFloorPlans.length > 0;
+    const hasPhotos = imgs.length > 0;
+    const hasAmenities = Array.isArray(proj.amenities) && proj.amenities.length > 0;
+
+    if (amenitiesPanelEl) {
+      amenitiesPanelEl.hidden = true;
+      amenitiesPanelEl.innerHTML = hasAmenities
+        ? proj.amenities.map((a) => `<div>✓ ${escapeHtml(a)}</div>`).join('')
+        : '<div style="grid-column:1 / -1">No amenities verified by builder.</div>';
+    }
+
+    const selectTab = (tabId) => {
+      document.querySelectorAll('#sc-tabs [data-sctab]').forEach((b) =>
+        b.classList.toggle('active', b.dataset.sctab === tabId)
+      );
+      if (amenitiesPanelEl) amenitiesPanelEl.hidden = tabId !== 'amenities';
+      stageEl.hidden = tabId === 'amenities' || tabId === 'floorplans' || tabId === 'gallery';
+
+      if (tabId === 'exterior') load3DModel(proj.modelUrl || '', false);
+      else if (tabId === 'interior') load3DModel(proj.interiorModelUrl || '', true);
+      else if (tabId === 'floorplans') floorPlansEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      else if (tabId === 'gallery') galleryEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+
+    document.querySelectorAll('#sc-tabs [data-sctab]').forEach((b) => {
+      const t = b.dataset.sctab;
+      if (t === 'interior') b.hidden = !hasInteriorModel;
+      if (t === 'floorplans') b.disabled = !hasPlans;
+      if (t === 'gallery') b.disabled = !hasPhotos;
+      if (t === 'amenities') b.disabled = !hasAmenities;
+      b.onclick = () => selectTab(t);
+    });
+
+    selectTab('exterior');
     if (!rafId) tick();
   }
 
@@ -424,6 +505,31 @@ export function createPropertyShowcase3D({ propertyStore, onNavigateTo, onTourFl
   if (camFrontBtn) camFrontBtn.onclick = () => setCameraPreset('front');
   if (camAerialBtn) camAerialBtn.onclick = () => setCameraPreset('aerial');
   if (camSideBtn) camSideBtn.onclick = () => setCameraPreset('side');
+  if (camResetBtn) {
+    camResetBtn.onclick = () => {
+      if (!camera || !controls) return;
+      camera.position.set(12, 8, 12);
+      controls.target.set(0, 2, 0);
+      controls.update();
+    };
+  }
+  if (shareBtn) {
+    shareBtn.onclick = async () => {
+      if (!activeProj) return;
+      const shareText = `${activeProj.name} — ${activeProj.locality || 'Ahmedabad'} (VRAHM 3D Real Estate)`;
+      try {
+        if (navigator.share) {
+          await navigator.share({ title: activeProj.name, text: shareText, url: window.location.href });
+        } else if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(`${shareText} ${window.location.href}`);
+          shareBtn.textContent = 'Copied ✓';
+          setTimeout(() => (shareBtn.textContent = 'Share'), 1800);
+        }
+      } catch {
+        // User cancelled share
+      }
+    };
+  }
 
   spinBtn.onclick = () => {
     autoSpin = !autoSpin;

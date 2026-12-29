@@ -1,25 +1,58 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { loadGlbOnce, normalizeVehicleClone } from './vehicleModelLoader.js';
+import { loadGlbOnce, normalizeVehicleClone, enhanceVehiclePbrMaterials } from './vehicleModelLoader.js';
 import { buildRepairedHondaCity } from './hondaCityLoader.js';
+
+function createNumberPlateMaterial() {
+  if (typeof document === 'undefined') {
+    return new THREE.MeshStandardMaterial({ color: 0xf4f5f7, roughness: 0.4 });
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f4f5f7';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#1d4ed8';
+  ctx.fillRect(0, 0, 26, 64);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 12px sans-serif';
+  ctx.fillText('IND', 3, 46);
+  ctx.fillStyle = '#111418';
+  ctx.font = 'bold 28px monospace';
+  ctx.fillText('GJ 01 VA 26', 36, 42);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.42, metalness: 0.1 });
+}
 
 function createWheel(radius = 0.31, width = 0.21) {
   const wheelGroup = new THREE.Group();
 
   const tireMat = new THREE.MeshStandardMaterial({
     color: 0x1b1d20,
-    roughness: 0.85,
-    metalness: 0.05,
+    roughness: 0.88,
+    metalness: 0.04,
   });
   const rimMat = new THREE.MeshStandardMaterial({
     color: 0xd0d5dd,
-    roughness: 0.3,
-    metalness: 0.8,
+    roughness: 0.24,
+    metalness: 0.85,
   });
   const hubMat = new THREE.MeshStandardMaterial({
     color: 0x2a2f36,
-    roughness: 0.5,
-    metalness: 0.6,
+    roughness: 0.45,
+    metalness: 0.65,
+  });
+  const discMat = new THREE.MeshStandardMaterial({
+    color: 0x8a9099,
+    roughness: 0.32,
+    metalness: 0.82,
+  });
+  const caliperMat = new THREE.MeshStandardMaterial({
+    color: 0xb91c1c,
+    roughness: 0.38,
+    metalness: 0.35,
   });
 
   const tireGeo = new THREE.CylinderGeometry(radius, radius, width, 20);
@@ -32,6 +65,15 @@ function createWheel(radius = 0.31, width = 0.21) {
   rimGeo.rotateZ(Math.PI / 2);
   const rim = new THREE.Mesh(rimGeo, rimMat);
   wheelGroup.add(rim);
+
+  // Brake disc & caliper inside the rim
+  const discGeo = new THREE.CylinderGeometry(radius * 0.46, radius * 0.46, width * 0.45, 16);
+  discGeo.rotateZ(Math.PI / 2);
+  wheelGroup.add(new THREE.Mesh(discGeo, discMat));
+  const caliperGeo = new THREE.BoxGeometry(width * 0.55, radius * 0.26, radius * 0.18);
+  const caliper = new THREE.Mesh(caliperGeo, caliperMat);
+  caliper.position.set(0, radius * 0.24, radius * 0.26);
+  wheelGroup.add(caliper);
 
   // 5-spoke visual detail so wheel spin is clearly readable
   const spokeGeo = new THREE.BoxGeometry(width + 0.025, radius * 1.1, 0.045);
@@ -56,10 +98,11 @@ export function createHatchbackModel(paintColor = 0xc92a35) {
 
   const paintMat = new THREE.MeshPhysicalMaterial({
     color: paintColor,
-    roughness: 0.28,
-    metalness: 0.35,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.12,
+    roughness: 0.3,
+    metalness: 0.32,
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.16,
+    envMapIntensity: 0.95,
   });
 
   const trimMat = new THREE.MeshStandardMaterial({
@@ -205,10 +248,17 @@ export function createHatchbackModel(paintColor = 0xc92a35) {
   headlightBeam.target = headlightTarget;
   bodyGroup.add(headlightBeam);
 
-  // Interior Dashboard, Rear-View Mirror & Steering Wheel (Right-hand drive for India!)
+  // Interior Dashboard, Seats, Rear-View Mirror & Steering Wheel (Right-hand drive for India!)
   addPart(new THREE.BoxGeometry(1.36, 0.24, 0.42), trimMat, 0, 0.86, 0.42, 0, 0, 0, false);
   addPart(new THREE.BoxGeometry(0.28, 0.14, 0.08), chromeMat, -0.34, 0.98, 0.36, 0, 0, 0, false); // instrument cluster hood
   addPart(new THREE.BoxGeometry(0.22, 0.06, 0.03), chromeMat, 0, 1.37, 0.32, 0, 0, 0, false); // interior rear-view mirror
+  for (const sx of [-0.36, 0.36]) {
+    addPart(new THREE.BoxGeometry(0.38, 0.52, 0.14), trimMat, sx, 0.86, -0.22, -0.14, 0, 0, false); // front seatbacks
+    addPart(new THREE.BoxGeometry(0.2, 0.16, 0.1), trimMat, sx, 1.18, -0.26, 0, 0, 0, false); // headrests
+  }
+  const plateMat = createNumberPlateMaterial();
+  addPart(new THREE.BoxGeometry(0.48, 0.11, 0.02), plateMat, 0, 0.38, 1.92, 0, 0, 0, false); // front plate
+  addPart(new THREE.BoxGeometry(0.48, 0.11, 0.02), plateMat, 0, 0.52, -1.92, 0, 0, 0, false); // rear plate
 
   const steeringWheel = new THREE.Group();
   steeringWheel.position.set(-0.34, 0.96, 0.18);
@@ -458,6 +508,7 @@ export function createPlayerVehicleModel(profileId = 'hatchback', paintColor = 0
           }
         });
         if (foundPaintMat) model.setGlbPaintMat(foundPaintMat);
+        enhanceVehiclePbrMaterials(glb);
 
         // Hide procedural body & wheels only after GLB is verified & positioned
         model.bodyGroup.children.forEach((c) => {

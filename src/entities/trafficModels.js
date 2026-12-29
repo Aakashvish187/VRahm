@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadGlbOnce, normalizeVehicleClone } from './vehicleModelLoader.js';
+import { attachVehicleContactShadow } from './contactShadow.js';
 
 const matCache = new Map();
 const geoCache = new Map();
@@ -69,6 +70,11 @@ function addWheel(group, r, w, x, y, z) {
   const mesh = new THREE.Mesh(getWheelGeo(r, w), getMat(0x16181b, { roughness: 0.85, metalness: 0.05 }));
   mesh.position.set(x, y, z);
   group.add(mesh);
+  group.userData.wheels = group.userData.wheels || [];
+  group.userData.wheels.push(mesh);
+  group.userData.wheelPositions = group.userData.wheelPositions || [];
+  group.userData.wheelPositions.push([x, z]);
+  group.userData.wheelRadius = r;
 }
 
 function addTyre(group, r, x, y, z) {
@@ -81,6 +87,11 @@ function addTyre(group, r, x, y, z) {
   const tyre = new THREE.Mesh(geoCache.get(key), getMat(0x141517, { roughness: 0.9, metalness: 0 }));
   tyre.position.set(x, y, z);
   group.add(tyre);
+  group.userData.wheels = group.userData.wheels || [];
+  group.userData.wheels.push(tyre);
+  group.userData.wheelPositions = group.userData.wheelPositions || [];
+  group.userData.wheelPositions.push([x, z]);
+  group.userData.wheelRadius = r;
   addWheel(group, r * 0.42, 0.09, x, y, z);
 }
 
@@ -255,11 +266,21 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
     }
   }
 
+  const vSpec = TRAFFIC_TYPES[type] || TRAFFIC_TYPES.hatchback;
+  attachVehicleContactShadow(g, {
+    width: vSpec.width,
+    length: vSpec.length,
+    wheelOffsets: g.userData.wheelPositions || [],
+    tireRadius: g.userData.wheelRadius || 0.3,
+  });
+
   if (type === 'sedan' && typeof window !== 'undefined') {
     loadGlbOnce('/models/vehicles/traffic/honda_city_2017.glb')
       .then((scene) => {
         const clone = normalizeVehicleClone(scene, 4.35, false, { paintColor: color });
-        g.children.forEach((c) => (c.visible = false));
+        g.children.forEach((c) => {
+          if (c !== g.userData.contactShadowGroup) c.visible = false;
+        });
         g.add(clone);
       })
       .catch(() => {});
@@ -276,7 +297,9 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
         const sub = packScene.getObjectByName(pickName);
         if (!sub) return;
         const clone = normalizeVehicleClone(sub, targetLen, false);
-        g.children.forEach((c) => (c.visible = false));
+        g.children.forEach((c) => {
+          if (c !== g.userData.contactShadowGroup) c.visible = false;
+        });
         g.add(clone);
       })
       .catch(() => {});

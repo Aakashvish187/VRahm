@@ -259,26 +259,41 @@
           <div id="sc-meta" style="font-size:12px;color:var(--ivory-muted)"></div>
         </div>
         <div style="display:flex;gap:6px;align-items:center">
+          <button id="sc-btn-share" class="secondary" style="padding:5px 10px;font-size:11px">Share</button>
           <button id="sc-btn-save" class="secondary" style="padding:5px 10px;font-size:11px">Save Property</button>
           <button id="btn-close-showcase" class="mini-btn" aria-label="Close Showcase">✕</button>
         </div>
       </div>
 
-      <div id="sc-3d-stage" style="position:relative;width:100%;height:260px;border-radius:10px;overflow:hidden;border:1px solid var(--border-subtle);background:#14171a;margin:10px 0">
+      <div id="sc-demo-warning" class="sc-demo-warning" hidden>DEMO PROPERTY — NOT A VERIFIED REAL-ESTATE LISTING</div>
+
+      <div id="sc-tabs" class="sc-tabs" role="tablist" aria-label="Property Showroom Sections">
+        <button type="button" class="sc-tab active" data-sctab="exterior">EXTERIOR</button>
+        <button type="button" class="sc-tab" data-sctab="interior">INTERIOR</button>
+        <button type="button" class="sc-tab" data-sctab="floorplans">FLOOR PLANS</button>
+        <button type="button" class="sc-tab" data-sctab="gallery">GALLERY</button>
+        <button type="button" class="sc-tab" data-sctab="amenities">AMENITIES</button>
+      </div>
+
+      <div id="sc-3d-stage" style="position:relative;width:100%;height:300px;border-radius:10px;overflow:hidden;border:1px solid var(--border-subtle);background:#14171a;margin:8px 0 10px">
         <canvas id="sc-3d-canvas" style="width:100%;height:100%;display:block"></canvas>
-        <div id="sc-3d-status" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;color:var(--ivory-muted);font-size:13px;pointer-events:none;background:rgba(20,23,26,0.72)"></div>
-        <div style="position:absolute;bottom:8px;left:8px;display:flex;gap:4px;flex-wrap:wrap">
+        <div id="sc-3d-status" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:18px;color:var(--ivory-muted);font-size:13px;pointer-events:none;background:radial-gradient(circle at 50% 40%, rgba(34,40,46,0.92), rgba(18,21,25,0.98))"></div>
+        <div id="sc-3d-cam-bar" style="position:absolute;bottom:8px;left:8px;display:flex;gap:4px;flex-wrap:wrap">
           <button id="sc-cam-front" class="mini-btn" style="width:auto;padding:4px 7px;font-size:10px">Front</button>
           <button id="sc-cam-aerial" class="mini-btn" style="width:auto;padding:4px 7px;font-size:10px">Aerial</button>
           <button id="sc-cam-side" class="mini-btn" style="width:auto;padding:4px 7px;font-size:10px">Side</button>
+          <button id="sc-cam-reset" class="mini-btn" style="width:auto;padding:4px 7px;font-size:10px">Reset</button>
         </div>
-        <div style="position:absolute;bottom:8px;right:8px;display:flex;gap:6px">
+        <div id="sc-3d-tool-bar" style="position:absolute;bottom:8px;right:8px;display:flex;gap:6px">
           <button id="sc-btn-spin" class="mini-btn" style="width:auto;padding:4px 8px;font-size:11px">Auto-Rotate: ON</button>
           <button id="sc-btn-zoom-in" class="mini-btn" style="width:auto;padding:4px 8px;font-size:11px">+</button>
           <button id="sc-btn-zoom-out" class="mini-btn" style="width:auto;padding:4px 8px;font-size:11px">-</button>
           <button id="sc-btn-fullscreen" class="mini-btn" style="width:auto;padding:4px 8px;font-size:11px">Fullscreen</button>
         </div>
       </div>
+
+      <div id="sc-amenities-panel" class="detail-grid" style="margin-bottom:10px" hidden></div>
+      <div id="sc-location-bar" class="sc-location-bar" style="margin-bottom:10px"></div>
 
       <div id="sc-details" class="detail-grid" style="margin-bottom:10px"></div>
       <div id="sc-actions" class="hud-actions" style="margin-bottom:12px"></div>
@@ -848,7 +863,9 @@
         <label>Time of Day
           <select id="set-time-of-day">
             <option value="morning">Morning</option>
-            <option value="afternoon">Afternoon</option>
+            <option value="afternoon">Afternoon (Daylight)</option>
+            <option value="golden_hour">Golden Hour</option>
+            <option value="sunset">Sunset</option>
             <option value="evening">Evening</option>
             <option value="night">Night</option>
             <option value="dynamic">Dynamic Cycle</option>

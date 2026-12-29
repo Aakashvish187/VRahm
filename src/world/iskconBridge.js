@@ -35,10 +35,12 @@ function sample(q) {
 
 // Continuous box-section ribbon: lateral offset range [o0,o1], vertical range relative to deck height
 function ribbon(pts, o0, o1, bottom, top, mat) {
-  const pos = [], idx = [];
+  const pos = [], uvs = [], idx = [];
+  const uvScale = 0.085;
   for (const p of pts) {
     for (const [o, dy] of [[o0, top], [o1, top], [o1, bottom], [o0, bottom]]) {
       pos.push(p.x + p.nx * o, Math.max(0.03, p.h + dy), p.z + p.nz * o);
+      uvs.push(p.s * uvScale, (o - o0) * uvScale);
     }
   }
   for (let i = 0; i < pts.length - 1; i++) {
@@ -49,6 +51,7 @@ function ribbon(pts, o0, o1, bottom, top, mat) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(idx);
   const flat = geo.toNonIndexed();
   flat.computeVertexNormals();
@@ -70,11 +73,12 @@ function signBoard(text) {
   return new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), new THREE.MeshBasicMaterial({ map }));
 }
 
-export function createIskconBridge(scene, paths = []) {
+export function createIskconBridge(scene, paths = [], sharedAsphaltMat = null) {
   const lines = paths.filter((p) => p.layer === 1 && p.name === 'ISKCON Flyover').map((p) => sample(p.q));
   const std = (color, roughness = 0.85) =>
     new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide });
-  const asphalt = std(0x3b4046), concrete = std(0xb9b4a8), barrier = std(0xe6e0d0);
+  const asphalt = sharedAsphaltMat || std(0x3b4046);
+  const concrete = std(0xb9b4a8), barrier = std(0xe6e0d0);
   const white = std(0xf4f1e8, 0.6), yellow = std(0xe3b94d, 0.6), steel = std(0x4e555b, 0.5);
   const lampMat = new THREE.MeshBasicMaterial({ color: 0xffe6a3 });
   const half = WIDTH / 2;

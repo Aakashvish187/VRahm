@@ -119,10 +119,14 @@ export function createVehicleAudio(ctx, engineBus, effectsBus) {
     }
 
     const rpm = vehicleState.rpmNormalized ?? 0.12;
-    const baseFreq = 42 + rpm * 125;
+    const engCfg = vehicleState.engineAudio || {};
+    const baseHz = engCfg.baseHz ?? 42;
+    const maxHz = engCfg.maxHz ?? 167;
+    const filterBase = engCfg.filterBase ?? 180;
+    const baseFreq = baseHz + rpm * (maxHz - baseHz);
     oscLow.frequency.setTargetAtTime(baseFreq, t, 0.04);
     oscMid.frequency.setTargetAtTime(baseFreq * 1.98, t, 0.04);
-    engineFilter.frequency.setTargetAtTime(180 + rpm * 650 + throttle * 280, t, 0.05);
+    engineFilter.frequency.setTargetAtTime(filterBase + rpm * 650 + throttle * 280, t, 0.05);
 
     const engVol = 0.045 + rpm * 0.065 + throttle * 0.035;
     engineGain.gain.setTargetAtTime(engVol, t, 0.05);

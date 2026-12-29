@@ -9,8 +9,10 @@ import { createAhmedabadLandmarks3D } from './world/ahmedabadLandmarks3D.js';
 import { createTrafficInfrastructure } from './world/trafficSignals.js';
 import { createPlayerCar } from './entities/playerCar.js';
 import { createTrafficSystem } from './entities/traffic.js';
+import { setContactShadowLighting } from './entities/contactShadow.js';
 import { createPropertyMarkers } from './features/properties.js';
 import { createFlatTour } from './features/flatTour.js';
+import { createSatelliteGreens } from './features/satelliteGreens.js';
 import { createInputManager } from './input/controls.js';
 import { createDrivingHud } from './ui/drivingHud.js';
 import { localToLatLng, formatLatLng } from './geo/coords.js';
@@ -38,6 +40,11 @@ import { createMusicManager } from './audio/MusicManager.js';
 import { createVoiceNavigation } from './audio/VoiceNavigation.js';
 import { createAudioPanel } from './ui/AudioPanel.js';
 import { createTimeOfDayManager } from './graphics/TimeOfDayManager.js';
+import { createEnvironmentLighting } from './graphics/EnvironmentLighting.js';
+import { createMotionEffects } from './graphics/MotionEffects.js';
+import { createPostPipeline } from './graphics/postprocessing/PostPipeline.js';
+import { createWeatherSystem } from './graphics/effects/WeatherSystem.js';
+import { createWetRoadReflections } from './graphics/reflections/WetRoadReflections.js';
 import { createPoliceAI } from './entities/policeAI.js';
 import { createIskconBridge } from './world/iskconBridge.js';
 import { createRadioManager } from './audio/RadioManager.js';
@@ -111,21 +118,72 @@ async function init() {
     audioPanel = createAudioPanel({ radioManager, musicManager, voiceNav });
 
     const { renderer, camera, cityScene, sunLight, updateSunTarget } = createEngine();
-    const qualityManager = createQualityManager({ renderer, sunLight });
+    const environmentLighting = createEnvironmentLighting({ renderer, scene: cityScene });
+    const qualityManager = createQualityManager({ renderer, sunLight, environmentLighting });
     qualityManager.apply(settingsStore.get().graphics || qualityManager.detectRecommended());
     const city = buildCity(cityScene, data, osmMeta);
     const landmarks3D = createAhmedabadLandmarks3D(cityScene, city.solid);
-    const iskconBridge = createIskconBridge(cityScene, city.paths);
+    const iskconBridge = createIskconBridge(cityScene, city.paths, city.materials.asphalt);
+    window.__vrahmRoadWeather = {
+      setWet: (enabled) => city.materials.setWetMode(enabled),
+      isWet: () => city.materials.isWetMode(),
+      getWetness: () => city.materials.getWetness(),
+    };
+    const weatherSystem = createWeatherSystem({ scene: cityScene, cityMaterials: city.materials });
+    window.__vrahmWeather = weatherSystem;
+    const wetRoadReflections = createWetRoadReflections({ renderer, scene: cityScene });
+    window.__vrahmWetReflections = wetRoadReflections;
     const iskconShowcase = createIskconShowcase(cityScene, city.paths, city.solid);
     const ahmedabadProps = createAhmedabadProps(cityScene, city.paths, city.solid);
     const timeOfDay = createTimeOfDayManager({
       scene: cityScene,
       sunLight,
       cityMaterials: city.materials,
+      renderer,
+      environmentLighting,
     });
     timeOfDay.setMode(settingsStore.get().timeOfDay || 'afternoon');
+    window.__vrahmTimeOfDay = timeOfDay;
     const signals = createTrafficInfrastructure(cityScene, city.paths, city.nodes);
     const camSys = createCameraSystem(camera);
+    const motionEffects = createMotionEffects();
+    const postPipeline = createPostPipeline({ renderer, scene: cityScene, camera });
+    window.__vrahmPost = postPipeline;
+    window.addEventListener('resize', () => {
+      const vv = window.visualViewport;
+      const rw = vv ? vv.width : window.innerWidth;
+      const rh = vv ? vv.height : window.innerHeight;
+      postPipeline.setSize(rw, rh);
+      wetRoadReflections.setSize(rw, rh);
+    });
+    const syncEffectsQuality = () => {
+      const fx = qualityManager.getEffectsEnabled();
+      camSys.setEffectsEnabled(fx);
+      motionEffects.setEnabled(fx);
+      postPipeline.setQualityMode(qualityManager.getPresetName());
+      weatherSystem.setQualityMode(qualityManager.getPresetName());
+      wetRoadReflections.setQualityMode(qualityManager.getPresetName());
+      player.setParticleQuality?.(qualityManager.getPresetName());
+    };
+    window.__vrahmQuality = qualityManager;
+    window.__vrahmPerf = {
+      getStats: () => ({
+        quality: qualityManager.getPresetName(),
+        calls: renderer.info.render.calls,
+        triangles: renderer.info.render.triangles,
+        textures: renderer.info.memory.textures,
+        geometries: renderer.info.memory.geometries,
+        rainParticles: weatherSystem.getState().rainIntensity > 0 ? cityScene.getObjectByName('weather-rain-streaks')?.count || 0 : 0,
+        vehicleParticles: cityScene.getObjectByName('vehicle-instanced-particles')?.count || 0,
+        aoEnabled: postPipeline.isAoEnabled(),
+        volumetricEnabled: postPipeline.isVolumetricEnabled(),
+        dofEnabled: postPipeline.isDofEnabled(),
+        bloomEnabled: postPipeline.isBloomEnabled(),
+        colorGradeEnabled: postPipeline.isColorGradeEnabled(),
+        wetReflectorActive: wetRoadReflections.isActive(),
+      }),
+    };
+    syncEffectsQuality();
 
     loadingBar.style.width = '80%';
     loadingStatus.textContent = 'Initializing vehicles, missions & property discovery...';
@@ -171,6 +229,13 @@ async function init() {
     propertyStore.loadVerifiedProjects();
 
     const flatTour = createFlatTour();
+    let satelliteGreens = null;
+    createSatelliteGreens(cityScene)
+      .then((sg) => {
+        satelliteGreens = sg;
+      })
+      .catch((err) => console.warn('[SatelliteGreens] init error:', err));
+    const worldSolid = (x, z) => city.solid(x, z) || Boolean(satelliteGreens?.hits(x, z));
     const hud = createDrivingHud();
     const routePlanner = createRoutePlanner(
       cityScene,
@@ -382,7 +447,10 @@ async function init() {
         $('hud-cam-label').textContent = camSys.getMode().label;
       },
       onTimeOfDayChange: (mode) => timeOfDay.setMode(mode),
-      onGraphicsChange: (preset) => qualityManager.apply(preset),
+      onGraphicsChange: (preset) => {
+        qualityManager.apply(preset);
+        syncEffectsQuality();
+      },
       onReplayTutorial: () => onboarding.open(true),
       onVehicleSelected: (vehId) => {
         radioManager.setVehicle(vehId);
@@ -446,7 +514,7 @@ async function init() {
           showFeedback('Stop the car before exiting!', 'warn');
           return;
         }
-        avatar.exitVehicle(city.solid);
+        avatar.exitVehicle(worldSolid);
         $('btn-toggle-car').textContent = 'Enter Car (F)';
         $('touch-exit-btn').textContent = 'ENTER';
         if ($('mob-ext-exit')) $('mob-ext-exit').textContent = 'Enter Car';
@@ -634,32 +702,45 @@ async function init() {
       } else if (nextMode === 'flat') {
         gsm.setState(GAME_STATES.FLAT_TOUR);
         flatTour.resetPose();
-        const wtBadge = $('wt-badge');
-        if (wtBadge) {
-          const sample = flatTour.isUsingSampleDemo();
-          wtBadge.className = sample ? 'badge-demo' : 'badge-verified';
-          wtBadge.textContent = sample ? 'SAMPLE DEMONSTRATION INTERIOR' : 'BUILDER 3D INTERIOR';
-        }
-        const wtRooms = $('wt-rooms');
-        if (wtRooms) {
-          wtRooms.innerHTML = flatTour.rooms
-            .map((r) => `<button class="mini-btn" data-wt-room="${r.id}" style="width:auto;padding:3px 8px;font-size:10px">${r.label}</button>`)
-            .join('');
-          wtRooms.querySelectorAll('[data-wt-room]').forEach((b) => {
-            b.onclick = () => flatTour.jumpToRoom(b.dataset.wtRoom);
-          });
-        }
+        renderFlatTourUi();
+      }
+    }
+
+    function renderFlatTourUi() {
+      const wtBadge = $('wt-badge');
+      if (wtBadge) {
+        const sample = flatTour.isUsingSampleDemo();
+        const wtMode = flatTour.isWalkthroughMode();
+        wtBadge.className = sample || wtMode ? 'badge-demo' : 'badge-verified';
+        wtBadge.textContent = wtMode
+          ? 'DEMO / UNVERIFIED — 3BHK INTERIOR'
+          : sample
+            ? 'SAMPLE DEMONSTRATION INTERIOR'
+            : 'BUILDER 3D INTERIOR';
+      }
+      const wtRooms = $('wt-rooms');
+      if (wtRooms) {
+        wtRooms.innerHTML = flatTour.getRooms()
+          .map((r) => `<button class="mini-btn" data-wt-room="${r.id}" style="width:auto;padding:3px 8px;font-size:10px">${r.label}</button>`)
+          .join('');
+        wtRooms.querySelectorAll('[data-wt-room]').forEach((b) => {
+          b.onclick = () => flatTour.goToRoom(b.dataset.wtRoom);
+        });
       }
     }
 
     $('btn-map').onclick = () => (fullMap ? fullMap.open() : setLegacyMode(legacyViewMode === 'map' ? 'drive' : 'map'));
     $('btn-leave-flat').onclick = () => {
+      flatTour.unloadInterior();
       gsm.setState(missionManager.getActiveMission() ? GAME_STATES.PLAYING : GAME_STATES.FREE_DRIVE);
       setLegacyMode('drive');
     };
-    // HUD Sky (DAY / DUSK / NIGHT / AUTO) quick toggle
+    // HUD Sky (MORN / DAY / GOLDEN / SUNSET / DUSK / NIGHT / AUTO) quick toggle
     const SKY_MODES = [
+      { id: 'morning', label: 'MORN' },
       { id: 'afternoon', label: 'DAY' },
+      { id: 'golden_hour', label: 'GOLDEN' },
+      { id: 'sunset', label: 'SUNSET' },
       { id: 'evening', label: 'DUSK' },
       { id: 'night', label: 'NIGHT' },
       { id: 'dynamic', label: 'AUTO' },
@@ -889,7 +970,7 @@ async function init() {
         propUI.showDemoProjectCard(proj);
       },
       onTourFlat: (proj) => {
-        flatTour.loadPropertyInterior(proj);
+        flatTour.loadPropertyInterior(proj, renderFlatTourUi);
         setLegacyMode('flat');
       },
     });
@@ -1169,11 +1250,12 @@ async function init() {
     let down = null;
     const raycaster = new THREE.Raycaster();
     const canvasEl = renderer.domElement;
-    canvasEl.onpointerdown = (e) => (down = [e.clientX, e.clientY, e.clientX]);
+    canvasEl.onpointerdown = (e) => (down = [e.clientX, e.clientY, e.clientX, e.clientY]);
     canvasEl.onpointermove = (e) => {
       if (down && legacyViewMode === 'flat') {
-        flatTour.addYaw((e.clientX - down[2]) * 0.006);
+        flatTour.look(e.clientX - down[2], e.clientY - down[3]);
         down[2] = e.clientX;
+        down[3] = e.clientY;
       }
     };
     canvasEl.onpointerup = (e) => {
@@ -1266,7 +1348,8 @@ async function init() {
         properties.update(dt);
         updateSunTarget(player.mesh.position);
         city.updateChunks(player.mesh.position, 1300);
-        renderer.render(cityScene, camera);
+        postPipeline.setDofParams({ dt, targetPos: player.mesh.position, mode: 'cinematic' });
+        postPipeline.render(cityScene, camera);
         return;
       }
 
@@ -1279,11 +1362,12 @@ async function init() {
         camera.lookAt(p.x, 1.5, p.z);
         updateSunTarget(p);
         city.updateChunks(p, 1300);
+        postPipeline.setDofParams({ dt, targetPos: p, mode: 'cinematic' });
         if (introTimer <= 0) {
           gsm.setState(GAME_STATES.COUNTDOWN);
           $('countdown-text').hidden = false;
         }
-        renderer.render(cityScene, camera);
+        postPipeline.render(cityScene, camera);
         return;
       }
 
@@ -1305,21 +1389,41 @@ async function init() {
           gsm.setState(GAME_STATES.PLAYING);
           syncGameplayUI(true, Boolean(missionManager.getActiveMission()));
         }
-        renderer.render(cityScene, camera);
+        postPipeline.render(cityScene, camera);
         return;
       }
 
       if (st !== GAME_STATES.PAUSED && st !== GAME_STATES.MISSION_COMPLETED && st !== GAME_STATES.MISSION_FAILED) {
-        const tod = timeOfDay.update(dt);
-        player.setNightLights(tod.isNight, settingsStore.get().graphics !== 'low');
-        traffic.setNightMode(tod.isNight);
+        const weather = weatherSystem.update(dt, camera.position);
+        const tod = timeOfDay.update(dt, camera.position, weather);
+        const todMode = timeOfDay.getMode();
+        const cgProfile =
+          weather.rainIntensity > 0.25 || weather.wetness > 0.55
+            ? 'rain'
+            : tod.isNight
+              ? 'night'
+              : todMode === 'golden_hour' || todMode === 'sunset'
+                ? 'golden_hour'
+                : 'day';
+        postPipeline.setColorGradeProfile(cgProfile, {
+          vignette: qualityManager.getEffectsEnabled(),
+          grain: qualityManager.getPresetName() === 'high' || qualityManager.getPresetName() === 'ultra',
+        });
+        const lightsOn = tod.isNight || weather.headlightsRecommended;
+        player.setNightLights(lightsOn, settingsStore.get().graphics !== 'low');
+        traffic.setNightMode(lightsOn);
         landmarks3D.setNightMode(tod.isNight);
+        ahmedabadProps.setNightMode?.(tod.isNight);
+        setContactShadowLighting({
+          nightFactor: tod.nightFactor,
+          qualityMode: qualityManager.getPresetName(),
+        });
         player.setIndicators(currentIndicator, now);
 
         const inp = input.getState();
         signals.update(dt, legacyViewMode === 'drive' ? player.mesh.position : orbit.target);
-        traffic.update(dt, player.mesh.position, inp.horn, now);
         pedestrians.update(dt, player.mesh.position);
+        traffic.update(dt, player.mesh.position, inp.horn, now, pedestrians.getVisiblePositions());
         properties.update(dt);
 
         const tStats = traffic.getStats();
@@ -1329,17 +1433,18 @@ async function init() {
         }
 
         if (legacyViewMode === 'drive') {
+          satelliteGreens?.updateLOD(camera);
           if (!avatar.isInVehicle()) {
             audio.updateEngine(0, false);
-            avatar.updateOnFoot(dt, inp, city.solid, camera);
-            updateSunTarget(avatar.getPosition());
+            avatar.updateOnFoot(dt, inp, worldSolid, camera);
+            updateSunTarget(avatar.getPosition(), tod.sunDir);
             city.updateChunks(avatar.getPosition(), qualityManager.getChunkRadius());
-            renderer.render(cityScene, camera);
+            postPipeline.render(cityScene, camera);
             return;
           }
 
           avatar.syncSeat();
-          const state = player.update(dt, inp, city.solid, traffic.list);
+          const state = player.update(dt, inp, worldSolid, traffic.list);
           player.mesh.userData.lastSpeedKmh = state.speedKmh;
           cockpitIndicators.update({
             indicatorMode: currentIndicator || 'off',
@@ -1355,9 +1460,36 @@ async function init() {
             engineTempC: state.engineTempC,
           });
           $('gear-btn-rev')?.classList.toggle('active', state.gear === 'R');
-          const elevY = iskconBridge.getElevationAt(state.position.x, state.position.z, state.y || 0);
+          const bridgeY = iskconBridge.getElevationAt(state.position.x, state.position.z, state.y || 0);
+          const elevY = Math.max(bridgeY, 0.08);
           player.setElevation(elevY);
           player.mesh.position.y = elevY;
+          const wState = weatherSystem.getState();
+          wetRoadReflections.update({
+            dt,
+            playerPos: state.position,
+            roadY: elevY,
+            wetness: Math.max(wState.wetness, city.materials.getWetness()),
+            rainIntensity: wState.rainIntensity,
+            onRoad: !state.offRoad,
+          });
+          const hlMode = player.getHeadlightMode?.() || 'auto';
+          const beamActive = hlMode === 'low' || hlMode === 'high' || (hlMode === 'auto' && (tod.isNight || wState.headlightsRecommended));
+          const beamAng = state.angle + (state.steerAngle || 0) * 0.32;
+          const sinB = Math.sin(beamAng);
+          const cosB = Math.cos(beamAng);
+          const sinC = Math.sin(state.angle);
+          const cosC = Math.cos(state.angle);
+          postPipeline.setVolumetricParams({
+            fogColor: cityScene.fog?.color,
+            fogDensity: 0.25 + wState.rainIntensity * 0.65 + wState.cloudiness * 0.25 + tod.nightFactor * 0.2,
+            headlightOrigin: new THREE.Vector3(state.position.x + sinC * 1.9, elevY + 0.72, state.position.z + cosC * 1.9),
+            headlightDir: new THREE.Vector3(sinB, -0.08, cosB).normalize(),
+            headlightIntensity: beamActive ? (hlMode === 'high' ? 1.15 : 0.78) : 0,
+            headlightRange: hlMode === 'high' ? 62 : 44,
+            headlightCos: Math.cos(hlMode === 'high' ? 0.44 : 0.36),
+          });
+          postPipeline.setDofParams({ dt, targetPos: state.position, mode: 'driving' });
 
           policeAI.update(dt, now, state, {
             enforcementEnabled: drivingRules.getRuleMode() !== 'FREE_DRIVE',
@@ -1371,7 +1503,7 @@ async function init() {
           audio.updateEngine(
             state.rpmNormalized,
             true,
-            { ...state, handbrake: inp.handbrake },
+            { ...state, handbrake: inp.handbrake, engineAudio: player.profile?.engineAudio },
             Math.max(0, inp.go)
           );
           audio.updateSpatial(
@@ -1408,7 +1540,8 @@ async function init() {
           if (state.impactStrength > 0.08) {
             camSys.addShake(state.impactStrength * 0.35);
           }
-          camSys.update(dt, player.mesh, state.anchors, state.speedKmh, city.solid, player.profile);
+          camSys.update(dt, player.mesh, state.anchors, state.speedKmh, worldSolid, player.profile, state.surfaceType);
+          motionEffects.update(state.speedKmh, legacyViewMode === 'drive' && avatar.isInVehicle());
           // Hide seated minifigure head when in first-person Cockpit camera
           const seatAnchor = player.mesh.children.find((c) => c !== player.mesh.children[0] && c.scale.x < 0.8);
           if (seatAnchor) seatAnchor.visible = avatar.isInVehicle() && camSys.getMode().id !== 'dashboard';
@@ -1418,7 +1551,7 @@ async function init() {
             gear: state.gearLabel || 'N',
             rpmNorm: (state.rpm || 800) / 7000,
           });
-          updateSunTarget(state.position);
+          updateSunTarget(state.position, tod.sunDir);
           city.updateChunks(state.position, qualityManager.getChunkRadius());
 
           const ll = localToLatLng(state.position.x, state.position.z);
@@ -1498,9 +1631,23 @@ async function init() {
             }
           }
 
+          const sgSlot = satelliteGreens?.checkParking(state.position, state.forwardSpeed);
           const nearProp = properties.findNearestProperty(state.position, 22);
           const proxToast = $('proximity-toast');
-          if (activePropertyDest && activePropertyParked) {
+          if (sgSlot) {
+            proxToast.hidden = false;
+            $('proximity-text').textContent = `VEHICLE PARKED — Satellite Greens — Demo Property (${sgSlot.label})`;
+            $('btn-proximity-explore').textContent = 'ENTER PROPERTY';
+            $('btn-proximity-explore').onclick = () => {
+              const sgProj = propertyStore.getAll().find((p) => p.id === 'satellite-greens-demo');
+              if (sgProj) {
+                flatTour.loadPropertyInterior(sgProj, renderFlatTourUi);
+                setLegacyMode('flat');
+              }
+              activePropertyDest = null;
+              parking.deactivate();
+            };
+          } else if (activePropertyDest && activePropertyParked) {
             proxToast.hidden = false;
             $('proximity-text').textContent = `ARRIVED & PARKED at ${activePropertyDest.name}`;
             $('btn-proximity-explore').textContent = 'EXPLORE PROPERTY';
@@ -1569,7 +1716,7 @@ async function init() {
         }
       }
 
-      renderer.render(cityScene, camera);
+      postPipeline.render(cityScene, camera);
     }
 
     requestAnimationFrame(loop);

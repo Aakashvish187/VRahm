@@ -62,8 +62,13 @@ export function createFlatTour() {
   let fx = -1;
   let fz = 1;
   let yaw = 2.4;
+  let pitch = 0;
   let customInterior = null;
   let isSampleDemo = true;
+  let walkthroughMeta = null;
+  let activeRooms = DEMO_ROOMS;
+  let pathQueue = [];
+  let onArrivalCb = null;
 
   function clearCustomInterior() {
     if (customInterior) {
@@ -80,9 +85,42 @@ export function createFlatTour() {
       });
       customInterior = null;
     }
+    walkthroughMeta = null;
+    activeRooms = DEMO_ROOMS;
+    pathQueue = [];
+    onArrivalCb = null;
   }
 
-  function loadPropertyInterior(proj) {
+  function yawToward(fromPos, toPos) {
+    const dx = toPos[0] - fromPos[0];
+    const dz = toPos[1] - fromPos[1];
+    if (Math.hypot(dx, dz) < 1e-4) return yaw;
+    return Math.atan2(dx, dz);
+  }
+
+  function startWalkthroughMeta(meta) {
+    walkthroughMeta = meta;
+    const roomsList = meta?.rooms;
+    if (!roomsList?.length) return;
+    activeRooms = roomsList.map((r) => ({
+      id: r.id,
+      label: r.label,
+      pos: r.pos,
+      yawDeg: r.yaw ?? 0,
+      via: r.via || [],
+      x: r.pos[0],
+      z: r.pos[1],
+      yaw: ((r.yaw ?? 0) * Math.PI) / 180,
+    }));
+    const first = activeRooms[0];
+    fx = first.pos[0];
+    fz = first.pos[1];
+    yaw = first.yaw;
+    pitch = 0;
+    pathQueue = [];
+  }
+
+  function loadPropertyInterior(proj, onMetaLoaded) {
     clearCustomInterior();
     if (proj?.interiorModelUrl) {
       demoGroup.visible = false;
@@ -92,6 +130,12 @@ export function createFlatTour() {
         proj.interiorModelUrl,
         (gltf) => {
           customInterior = gltf.scene;
+          customInterior.traverse((obj) => {
+            if (obj.isMesh) {
+              obj.castShadow = true;
+              obj.receiveShadow = true;
+            }
+          });
           flatScene.add(customInterior);
         },
         undefined,
@@ -100,6 +144,18 @@ export function createFlatTour() {
           isSampleDemo = true;
         }
       );
+
+      if (proj.walkthroughMetaUrl) {
+        fetch(proj.walkthroughMetaUrl)
+          .then((r) => (r.ok ? r.json() : null))
+          .then((meta) => {
+            if (meta?.rooms?.length) {
+              startWalkthroughMeta(meta);
+              if (onMetaLoaded) onMetaLoaded(activeRooms);
+            }
+          })
+          .catch(() => {});
+      }
     } else {
       demoGroup.visible = true;
       isSampleDemo = true;
@@ -107,39 +163,104 @@ export function createFlatTour() {
     fx = -1;
     fz = 1;
     yaw = 2.4;
+    pitch = 0;
+    pathQueue = [];
   }
 
   const isFree = (x, z) =>
     !isSampleDemo || !walls.some((w) => Math.abs(x - w[0]) < w[2] && Math.abs(z - w[1]) < w[3]);
 
-  return {
-    scene: flatScene,
-    rooms: DEMO_ROOMS,
-    loadPropertyInterior,
-    isUsingSampleDemo: () => isSampleDemo,
-    jumpToRoom(roomId) {
-      const r = DEMO_ROOMS.find((rm) => rm.id === roomId);
-      if (!r) return;
+  function goToRoom(roomId, onArrive) {
+    const r = activeRooms.find((rm) => rm.id === roomId);
+    if (!r) return;
+    if (walkthroughMeta?.rooms?.length && r.pos) {
+      pathQueue = [...(r.via || []).map((p) => [...p]), [...r.pos]];
+      onArrivalCb = () => {
+        yaw = r.yaw ?? 0;
+        pitch = 0;
+        if (onArrive) onArrive(r);
+      };
+    } else {
       fx = r.x;
       fz = r.z;
       yaw = r.yaw;
+      pitch = 0;
+      if (onArrive) onArrive(r);
+    }
+  }
+
+  return {
+    scene: flatScene,
+    get rooms() {
+      return activeRooms;
+    },
+    getRooms: () => activeRooms,
+    loadPropertyInterior,
+    unloadInterior: clearCustomInterior,
+    isUsingSampleDemo: () => isSampleDemo,
+    isWalkthroughMode: () => Boolean(walkthroughMeta?.rooms?.length),
+    goToRoom,
+    jumpToRoom(roomId) {
+      goToRoom(roomId);
     },
     resetPose() {
-      fx = -1;
-      fz = 1;
-      yaw = 2.4;
+      if (walkthroughMeta?.rooms?.length && activeRooms.length) {
+        const first = activeRooms[0];
+        fx = first.pos[0];
+        fz = first.pos[1];
+        yaw = first.yaw ?? 0;
+      } else {
+        fx = -1;
+        fz = 1;
+        yaw = 2.4;
+      }
+      pitch = 0;
+      pathQueue = [];
+    },
+    look(dx, dy) {
+      yaw -= dx * 0.0045;
+      pitch = Math.max(-0.85, Math.min(0.85, pitch - dy * 0.0045));
     },
     addYaw(delta) {
       yaw += delta;
     },
     update(dt, go, turn, camera) {
-      yaw += turn * 2 * dt;
-      const nx = fx + Math.sin(yaw) * go * 2.5 * dt;
-      const nz = fz + Math.cos(yaw) * go * 2.5 * dt;
-      if (isFree(nx, fz)) fx = nx;
-      if (isFree(fx, nz)) fz = nz;
-      camera.position.set(fx, 1.6, fz);
-      camera.lookAt(fx + Math.sin(yaw), 1.5, fz + Math.cos(yaw));
+      const eyeY = walkthroughMeta?.walkthrough?.eyeHeight || 1.6;
+      if (pathQueue.length > 0 && Math.abs(go) < 0.05 && Math.abs(turn) < 0.05) {
+        const target = pathQueue[0];
+        const dx = target[0] - fx;
+        const dz = target[1] - fz;
+        const dist = Math.hypot(dx, dz);
+        const step = 3.2 * dt;
+        if (dist <= step + 0.05) {
+          fx = target[0];
+          fz = target[1];
+          pathQueue.shift();
+          if (pathQueue.length === 0 && onArrivalCb) {
+            const cb = onArrivalCb;
+            onArrivalCb = null;
+            cb();
+          }
+        } else {
+          fx += (dx / dist) * step;
+          fz += (dz / dist) * step;
+          yaw = Math.atan2(dx, dz);
+        }
+      } else {
+        if (Math.abs(go) > 0.05 || Math.abs(turn) > 0.05) pathQueue = [];
+        yaw += turn * 2 * dt;
+        const nx = fx + Math.sin(yaw) * go * 2.5 * dt;
+        const nz = fz + Math.cos(yaw) * go * 2.5 * dt;
+        if (isFree(nx, fz)) fx = nx;
+        if (isFree(fx, nz)) fz = nz;
+      }
+      camera.position.set(fx, eyeY, fz);
+      const lookDist = Math.cos(pitch);
+      camera.lookAt(
+        fx + Math.sin(yaw) * lookDist,
+        eyeY + Math.sin(pitch),
+        fz + Math.cos(yaw) * lookDist
+      );
     },
   };
 }

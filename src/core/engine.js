@@ -23,7 +23,8 @@ export function createEngine() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.0;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
   document.body.appendChild(renderer.domElement);
 
   const camera = new THREE.PerspectiveCamera(
@@ -66,20 +67,28 @@ export function createEngine() {
   sunLight.shadow.camera.right = shadowExtent;
   sunLight.shadow.camera.top = shadowExtent;
   sunLight.shadow.camera.bottom = -shadowExtent;
-  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.bias = -0.0004;
+  sunLight.shadow.normalBias = 0.03;
   cityScene.add(sunLight);
   cityScene.add(sunLight.target);
+
+  const defaultSunDir = new THREE.Vector3(160, 260, 110).normalize();
 
   /**
    * Keeps the directional shadow frustum centered near the player/camera
    * so shadows remain crisp without needing a city-wide shadow map.
    */
-  function updateSunTarget(targetPos) {
+  function updateSunTarget(targetPos, sunDir = defaultSunDir) {
     // Snap to 4m texel grid to prevent shadow swimming
     const snapX = Math.round(targetPos.x / 4) * 4;
     const snapZ = Math.round(targetPos.z / 4) * 4;
+    const dist = 320;
     sunLight.target.position.set(snapX, 0, snapZ);
-    sunLight.position.set(snapX + 160, 260, snapZ + 110);
+    sunLight.position.set(
+      snapX + sunDir.x * dist,
+      Math.max(40, sunDir.y * dist),
+      snapZ + sunDir.z * dist
+    );
   }
 
   return {

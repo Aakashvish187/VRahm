@@ -1,0 +1,38 @@
+{
+  "name": "acropolis-mall",
+  "status": "APPROXIMATE - needs verification",
+  "units": "metres",
+  "up": "+Y",
+  "front": "+Z",
+  "boundsIncludingPaving_xyz": [
+    72.0,
+    24.6,
+    41.0
+  ],
+  "latitude": null,
+  "longitude": null,
+  "headingDeg": null,
+  "textures": "none (flat PBR colours)",
+  "lods": {
+    "lod0": {
+      "triangles": 7592,
+      "bytes": 641912,
+      "materials": 24
+    },
+    "lod1": {
+      "triangles": 5760,
+      "bytes": 488012,
+      "materials": 24
+    },
+    "lod2": {
+      "triangles": 1040,
+      "bytes": 87844,
+      "materials": 18
+    }
+  },
+  "knownInaccuracies": [
+    "Dimensions estimated from one photo",
+    "Hidden sides are guesses",
+    "Third-party logos and advertisements not modelled"
+  ]
+}
