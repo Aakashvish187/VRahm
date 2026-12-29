@@ -8,11 +8,27 @@ const STORAGE_KEY = 'va_control_settings';
 export function createInputManager(callbacks = {}) {
   const keys = {};
   let settings = {
-    steerSensitivity: 1.0,
-    mobileMode: 'buttons', // 'buttons' | 'wheel' | 'gyro'
+    steerSensitivity: 1.0, // 0.7 Low | 1.0 Medium | 1.3 High
+    mobileMode: 'wheel', // 'wheel' (Realistic Cockpit) | 'buttons' (Easy Button Controls) | 'gyro'
+    wheelReturnSpeed: 0.84, // 0.90 Low | 0.84 Medium | 0.75 High
+    buttonSize: 'medium', // 'small' | 'medium' | 'large'
+    controlOpacity: 0.92, // 0.45..1.0
+    handedness: 'right', // 'right' | 'left'
+    handbrakeMode: 'hold', // 'hold' | 'toggle'
+    steeringAssist: true,
+    vibration: true,
     gyroDeadZone: 3.5,
     gyroInvert: false,
   };
+
+  function triggerHaptic(ms = 12) {
+    if (!settings.vibration) return;
+    try {
+      navigator.vibrate?.(ms);
+    } catch {
+      // Ignore unsupported
+    }
+  }
 
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
@@ -57,6 +73,7 @@ export function createInputManager(callbacks = {}) {
     if (raw === 'q') return callbacks.onIndicator?.('left');
     if (raw === 'e') return callbacks.onIndicator?.('right');
     if (raw === 'b') return callbacks.onIndicator?.('hazard');
+    if (raw === 'l') return callbacks.onHeadlights?.();
     if (raw === 'shift') return callbacks.onGearUp?.();
     if (raw === 'control') return callbacks.onGearDown?.();
     if (raw === 't') return callbacks.onToggleTransmission?.();
@@ -81,8 +98,10 @@ export function createInputManager(callbacks = {}) {
     }
   });
 
+  let handbrakeToggle = false;
   function clearAllHolds() {
     for (const k in keys) keys[k] = 0;
+    wheelDragging = false;
     document.querySelectorAll('[data-k].active').forEach((b) => b.classList.remove('active'));
     callbacks.onHorn?.(false);
   }
@@ -97,12 +116,20 @@ export function createInputManager(callbacks = {}) {
     const k = btn.dataset.k;
     const press = (e) => {
       if (e.cancelable) e.preventDefault();
+      if (k === 'hb' && settings.handbrakeMode === 'toggle') {
+        handbrakeToggle = !handbrakeToggle;
+        btn.classList.toggle('active', handbrakeToggle);
+        triggerHaptic(16);
+        return;
+      }
       keys[k] = 1;
       btn.classList.add('active');
+      triggerHaptic(10);
       if (k === 'horn') callbacks.onHorn?.(true);
     };
     const release = (e) => {
       if (e && e.cancelable) e.preventDefault();
+      if (k === 'hb' && settings.handbrakeMode === 'toggle') return;
       keys[k] = 0;
       btn.classList.remove('active');
       if (k === 'horn') callbacks.onHorn?.(false);
@@ -125,31 +152,69 @@ export function createInputManager(callbacks = {}) {
     btn.onpointercancel = release;
   });
 
-  // Virtual Steering Wheel state (-1..+1)
+  // Realistic 350-degree (-175° to +175°) Virtual Steering Wheel with angular tracking & natural spring return
   let wheelSteer = 0;
+  let wheelAngleDeg = 0;
+  let wheelDragging = false;
   const wheelEl = document.getElementById('virtual-wheel');
+  const hornHubBtn = document.getElementById('wheel-horn-btn');
+  if (hornHubBtn) {
+    // Prevent horn presses from rotating the steering wheel
+    hornHubBtn.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: false });
+    hornHubBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  }
   if (wheelEl) {
-    let dragging = false;
-    let startX = 0;
+    let lastPtrAngle = 0;
+    let activePointerId = null;
+    const MAX_LOCK_DEG = 175; // 350° total lock-to-lock
+
+    const getPtrAngle = (e) => {
+      const rect = wheelEl.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      return Math.atan2(e.clientY - cy, e.clientX - cx) * (180 / Math.PI);
+    };
+
     wheelEl.onpointerdown = (e) => {
       e.preventDefault();
-      dragging = true;
-      startX = e.clientX;
-      wheelEl.setPointerCapture(e.pointerId);
+      activePointerId = e.pointerId;
+      wheelDragging = true;
+      lastPtrAngle = getPtrAngle(e);
+      try { wheelEl.setPointerCapture(e.pointerId); } catch {}
     };
     wheelEl.onpointermove = (e) => {
-      if (!dragging) return;
-      const raw = (startX - e.clientX) / 55;
-      wheelSteer = Math.abs(raw) < 0.08 ? 0 : Math.max(-1, Math.min(1, raw));
-      wheelEl.style.transform = `rotate(${-wheelSteer * 110}deg)`;
+      if (!wheelDragging || (activePointerId !== null && e.pointerId !== activePointerId)) return;
+      const cur = getPtrAngle(e);
+      let delta = cur - lastPtrAngle;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      lastPtrAngle = cur;
+      wheelAngleDeg = Math.max(-MAX_LOCK_DEG, Math.min(MAX_LOCK_DEG, wheelAngleDeg + delta));
+      const norm = -wheelAngleDeg / MAX_LOCK_DEG; // +1 left, -1 right
+      wheelSteer = Math.abs(norm) < 0.04 ? 0 : Math.max(-1, Math.min(1, norm));
+      wheelEl.style.transform = `rotate(${wheelAngleDeg.toFixed(1)}deg)`;
     };
-    const endDrag = () => {
-      dragging = false;
-      wheelSteer = 0;
-      wheelEl.style.transform = 'rotate(0deg)';
+    const endDrag = (e) => {
+      if (activePointerId !== null && e?.pointerId !== undefined && e.pointerId !== activePointerId) return;
+      wheelDragging = false;
+      activePointerId = null;
     };
     wheelEl.onpointerup = endDrag;
     wheelEl.onpointercancel = endDrag;
+
+    // Smooth configurable spring-back steering return loop when released
+    const tickWheelReturn = () => {
+      if (!wheelDragging && Math.abs(wheelAngleDeg) > 0.4) {
+        const decay = Math.max(0.7, Math.min(0.95, settings.wheelReturnSpeed || 0.84));
+        wheelAngleDeg *= decay;
+        if (Math.abs(wheelAngleDeg) < 0.7) wheelAngleDeg = 0;
+        const norm = -wheelAngleDeg / MAX_LOCK_DEG;
+        wheelSteer = Math.abs(norm) < 0.04 ? 0 : Math.max(-1, Math.min(1, norm));
+        wheelEl.style.transform = `rotate(${wheelAngleDeg.toFixed(1)}deg)`;
+      }
+      requestAnimationFrame(tickWheelReturn);
+    };
+    requestAnimationFrame(tickWheelReturn);
   }
 
   // Gyroscope state
@@ -201,15 +266,39 @@ export function createInputManager(callbacks = {}) {
     gyroZeroGamma = gyroRawGamma;
   }
 
-  function setMobileMode(mode) {
-    settings.mobileMode = mode;
-    saveSettings();
+  function applyControlLayout() {
+    const tc = document.getElementById('touch-controls');
     const btnsEl = document.getElementById('touch-steer-buttons');
     const wheelBox = document.getElementById('touch-wheel-box');
+    const mode = settings.mobileMode;
     if (btnsEl) btnsEl.hidden = mode !== 'buttons';
     if (wheelBox) wheelBox.hidden = mode !== 'wheel';
+    if (tc) {
+      tc.classList.toggle('ctrl-easy', mode === 'buttons');
+      tc.classList.toggle('ctrl-cockpit', mode !== 'buttons');
+      tc.classList.toggle('ctrl-lefthand', settings.handedness === 'left');
+      tc.classList.remove('ctrl-size-small', 'ctrl-size-medium', 'ctrl-size-large');
+      tc.classList.add(`ctrl-size-${settings.buttonSize || 'medium'}`);
+      tc.style.setProperty('--ctrl-opacity', String(settings.controlOpacity ?? 0.92));
+    }
+  }
+
+  function setMobileMode(mode) {
+    clearAllHolds();
+    settings.mobileMode = mode;
+    saveSettings();
+    applyControlLayout();
     if (mode !== 'gyro') disableGyro();
   }
+
+  function updateControlSettings(patch = {}) {
+    settings = { ...settings, ...patch };
+    if (patch.handbrakeMode === 'hold') handbrakeToggle = false;
+    saveSettings();
+    applyControlLayout();
+  }
+
+  applyControlLayout();
 
   return {
     getState() {
@@ -222,11 +311,27 @@ export function createInputManager(callbacks = {}) {
       return {
         go: (keys.u | 0) - (keys.d | 0),
         turn: turn * settings.steerSensitivity,
-        handbrake: Boolean(keys.hb),
+        handbrake: Boolean(keys.hb) || handbrakeToggle,
+        handbrakeToggled: handbrakeToggle,
         horn: Boolean(keys.horn),
         clutch: Boolean(keys.clutch),
+        wheelAngleDeg,
       };
     },
+    toggleHandbrake() {
+      handbrakeToggle = !handbrakeToggle;
+      return handbrakeToggle;
+    },
+    setHandbrakeToggle(val) {
+      handbrakeToggle = Boolean(val);
+    },
+    setWheelReturnSpeed(val) {
+      settings.wheelReturnSpeed = Math.max(0.7, Math.min(0.95, Number(val) || 0.84));
+      saveSettings();
+    },
+    getControlSettings: () => ({ ...settings }),
+    updateControlSettings,
+    applyControlLayout,
     getSensitivity: () => settings.steerSensitivity,
     setSensitivity(val) {
       settings.steerSensitivity = Math.max(0.5, Math.min(1.5, val));

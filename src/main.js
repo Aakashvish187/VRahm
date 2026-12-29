@@ -18,10 +18,12 @@ import { createPhotonSearch } from './geo/photonSearch.js';
 import { createOsrmRouter } from './geo/osrmRouter.js';
 import { createRoutePlanner } from './geo/routePlanner.js';
 import { createNavigationMinimap } from './geo/navigationMinimap.js';
+import { createFullMapOverlay } from './ui/fullMapOverlay.js';
 import { createPropertyStore } from './data/propertyStore.js';
 import { createCustomerStore } from './customer/customerStore.js';
 import { createCustomerAccountUI } from './ui/customerAccountUI.js';
 import { createMobileShell } from './ui/mobileShell.js';
+import { createCockpitIndicators } from './ui/cockpitIndicators.js';
 import { AHMEDABAD_LANDMARKS, getDistanceKm } from './data/ahmedabadZones.js';
 import { trackEvent } from './analytics/eventTracker.js';
 import { createPropertyDiscoveryUI } from './ui/propertyDiscoveryUI.js';
@@ -181,11 +183,15 @@ async function init() {
         mobMinimapModeBtn.textContent = isNorth ? 'N↑' : 'HDG';
       };
     }
+    let fullMap = null;
     const mobMinimapWrap = $('mob-minimap-wrap');
     if (mobMinimapWrap) {
       mobMinimapWrap.onclick = () => {
-        $('geo-drawer').hidden = false;
-        setTimeout(() => mapLibre.resize(), 80);
+        if (fullMap) fullMap.open();
+        else {
+          $('geo-drawer').hidden = false;
+          setTimeout(() => mapLibre.resize(), 80);
+        }
       };
     }
     const mapLibre = createMapLibreBridge($('gps-map-box'));
@@ -470,12 +476,23 @@ async function init() {
         audio.unlock();
         currentIndicator = currentIndicator === mode ? null : mode;
         audio.setIndicator(currentIndicator);
+        $('mob-sig-left')?.classList.toggle('on', currentIndicator === 'left');
+        $('mob-sig-right')?.classList.toggle('on', currentIndicator === 'right');
+        $('mob-sig-hazard')?.classList.toggle('on', currentIndicator === 'hazard');
         showFeedback(
           currentIndicator
             ? `Indicator: ${currentIndicator.toUpperCase()}`
             : 'Indicators Off',
           'info'
         );
+      },
+      onHeadlights: () => {
+        const order = ['auto', 'low', 'high', 'off'];
+        const cur = player.getHeadlightMode();
+        const next = order[(order.indexOf(cur) + 1) % order.length];
+        player.setHeadlightMode(next);
+        $('mob-lights-btn')?.classList.toggle('on', next === 'low' || next === 'high');
+        showFeedback(`Headlights: ${next.toUpperCase()}`, 'info');
       },
       onPause: () => togglePause(),
       onHorn: (active) => {
@@ -493,6 +510,83 @@ async function init() {
         audioPanel?.sync();
       }
     });
+
+    const cockpitIndicators = createCockpitIndicators($('mob-cockpit-indicators'));
+    const sigClick = (m) => {
+      audio.unlock();
+      currentIndicator = currentIndicator === m ? null : m;
+      audio.setIndicator(currentIndicator);
+      $('mob-sig-left')?.classList.toggle('on', currentIndicator === 'left');
+      $('mob-sig-right')?.classList.toggle('on', currentIndicator === 'right');
+      $('mob-sig-hazard')?.classList.toggle('on', currentIndicator === 'hazard');
+    };
+    if ($('mob-sig-left')) $('mob-sig-left').onclick = () => sigClick('left');
+    if ($('mob-sig-right')) $('mob-sig-right').onclick = () => sigClick('right');
+    if ($('mob-sig-hazard')) $('mob-sig-hazard').onclick = () => sigClick('hazard');
+    if ($('mob-lights-btn')) {
+      $('mob-lights-btn').onclick = () => {
+        const order = ['auto', 'low', 'high', 'off'];
+        const cur = player.getHeadlightMode();
+        const next = order[(order.indexOf(cur) + 1) % order.length];
+        player.setHeadlightMode(next);
+        $('mob-lights-btn').classList.toggle('on', next === 'low' || next === 'high');
+        showFeedback(`Headlights: ${next.toUpperCase()}`, 'info');
+      };
+    }
+    document.querySelectorAll('#mob-prnd-bar [data-prnd]').forEach((btn) => {
+      btn.onclick = () => {
+        const g = btn.dataset.prnd;
+        if (!player.setAutoGear(g)) {
+          showFeedback('Slow down before shifting to ' + g, 'warn');
+          return;
+        }
+        document.querySelectorAll('#mob-prnd-bar [data-prnd]').forEach((b) =>
+          b.classList.toggle('active', b === btn)
+        );
+      };
+    });
+
+    function syncControlModeUI() {
+      const cs = input.getControlSettings();
+      const isEasy = cs.mobileMode === 'buttons';
+      const lbl = $('mp-ctrl-mode-label');
+      const swBtn = $('mp-ctrl-mode-switch');
+      if (lbl) lbl.textContent = isEasy ? 'CURRENT MODE: EASY BUTTON CONTROLS' : 'CURRENT MODE: REALISTIC COCKPIT';
+      if (swBtn) swBtn.textContent = isEasy ? 'SWITCH TO REALISTIC COCKPIT' : 'SWITCH TO EASY CONTROLS';
+      if ($('set-ctrl-mode')) $('set-ctrl-mode').value = cs.mobileMode;
+      if ($('set-ctrl-sens')) $('set-ctrl-sens').value = String(cs.steerSensitivity);
+      if ($('set-ctrl-return')) $('set-ctrl-return').value = String(cs.wheelReturnSpeed);
+      if ($('set-ctrl-size')) $('set-ctrl-size').value = cs.buttonSize;
+      if ($('set-ctrl-opacity')) $('set-ctrl-opacity').value = String(cs.controlOpacity);
+      if ($('set-ctrl-hand')) $('set-ctrl-hand').value = cs.handedness;
+      if ($('set-ctrl-hb')) $('set-ctrl-hb').value = cs.handbrakeMode;
+      if ($('set-ctrl-assist')) $('set-ctrl-assist').checked = Boolean(cs.steeringAssist);
+      if ($('set-ctrl-vibe')) $('set-ctrl-vibe').checked = Boolean(cs.vibration);
+    }
+    syncControlModeUI();
+
+    if ($('mp-ctrl-mode-switch')) {
+      $('mp-ctrl-mode-switch').onclick = () => {
+        const cur = input.getMobileMode();
+        const next = cur === 'buttons' ? 'wheel' : 'buttons';
+        input.setMobileMode(next);
+        syncControlModeUI();
+        showFeedback(
+          next === 'buttons' ? 'Switched to Easy Button Controls' : 'Switched to Realistic Cockpit',
+          'info'
+        );
+      };
+    }
+
+    if ($('set-ctrl-mode')) $('set-ctrl-mode').onchange = (e) => { input.setMobileMode(e.target.value); syncControlModeUI(); };
+    if ($('set-ctrl-sens')) $('set-ctrl-sens').onchange = (e) => input.updateControlSettings({ steerSensitivity: Number(e.target.value) });
+    if ($('set-ctrl-return')) $('set-ctrl-return').onchange = (e) => input.updateControlSettings({ wheelReturnSpeed: Number(e.target.value) });
+    if ($('set-ctrl-size')) $('set-ctrl-size').onchange = (e) => input.updateControlSettings({ buttonSize: e.target.value });
+    if ($('set-ctrl-opacity')) $('set-ctrl-opacity').oninput = (e) => input.updateControlSettings({ controlOpacity: Number(e.target.value) });
+    if ($('set-ctrl-hand')) $('set-ctrl-hand').onchange = (e) => input.updateControlSettings({ handedness: e.target.value });
+    if ($('set-ctrl-hb')) $('set-ctrl-hb').onchange = (e) => input.updateControlSettings({ handbrakeMode: e.target.value });
+    if ($('set-ctrl-assist')) $('set-ctrl-assist').onchange = (e) => input.updateControlSettings({ steeringAssist: e.target.checked });
+    if ($('set-ctrl-vibe')) $('set-ctrl-vibe').onchange = (e) => input.updateControlSettings({ vibration: e.target.checked });
 
     function setLegacyMode(nextMode) {
       legacyViewMode = nextMode;
@@ -534,7 +628,7 @@ async function init() {
       }
     }
 
-    $('btn-map').onclick = () => setLegacyMode(legacyViewMode === 'map' ? 'drive' : 'map');
+    $('btn-map').onclick = () => (fullMap ? fullMap.open() : setLegacyMode(legacyViewMode === 'map' ? 'drive' : 'map'));
     $('btn-leave-flat').onclick = () => {
       gsm.setState(missionManager.getActiveMission() ? GAME_STATES.PLAYING : GAME_STATES.FREE_DRIVE);
       setLegacyMode('drive');
@@ -708,6 +802,7 @@ async function init() {
       onNavigateTo: (dest) => {
         const preview = routePlanner.setRoute(player.mesh.position, dest);
         mapLibre.drawRoutePolyline(preview.latLngPoints);
+        fullMap?.drawRoute(preview.latLngPoints);
         if (preview.playable && !missionManager.getActiveMission()) {
           activePropertyDest = dest;
           activePropertyParked = false;
@@ -743,6 +838,7 @@ async function init() {
       onNavigateTo: (dest) => {
         const preview = routePlanner.setRoute(player.mesh.position, dest);
         mapLibre.drawRoutePolyline(preview.latLngPoints);
+        fullMap?.drawRoute(preview.latLngPoints);
         if (preview.playable && !missionManager.getActiveMission()) {
           activePropertyDest = dest;
           activePropertyParked = false;
@@ -757,6 +853,31 @@ async function init() {
 
     const homeCustBtn = $('home-customer-account');
     if (homeCustBtn) homeCustBtn.onclick = () => customerUI.open('account');
+
+    fullMap = createFullMapOverlay({
+      propertyStore,
+      routePlanner,
+      city,
+      onNavigateTo: (dest) => {
+        const preview = routePlanner.setRoute(player.mesh.position, dest);
+        mapLibre.drawRoutePolyline(preview.latLngPoints);
+        fullMap?.drawRoute(preview.latLngPoints);
+        fullMap?.drawRoute(preview.latLngPoints);
+        if (preview.playable && !missionManager.getActiveMission()) {
+          activePropertyDest = dest.property || dest;
+          activePropertyParked = false;
+          const px = Number.isFinite(dest.property?.parkingX) ? dest.property.parkingX : dest.x;
+          const pz = Number.isFinite(dest.property?.parkingZ) ? dest.property.parkingZ : dest.z;
+          parking.activate(px, pz, 0);
+        }
+        if (preview.playable) {
+          voiceNav.speak(`Route set to ${dest.name}. Distance ${preview.distanceMeters} meters.`, { priority: 'high' });
+        }
+        setLegacyMode('drive');
+      },
+      onViewProperty: (proj) => propUI.openShowcase(proj),
+      onSelectBuilding: (rec) => properties.highlightBuilding(rec),
+    });
 
     mobileShell = createMobileShell({
       radioManager,
@@ -774,8 +895,11 @@ async function init() {
       onOpenGarage: () => $('home-garage').click(),
       onOpenSettings: () => $('home-settings').click(),
       onOpenMapSheet: () => {
-        $('geo-drawer').hidden = false;
-        setTimeout(() => mapLibre.resize(), 80);
+        if (fullMap) fullMap.open();
+        else {
+          $('geo-drawer').hidden = false;
+          setTimeout(() => mapLibre.resize(), 80);
+        }
       },
       onSwitchCamera: () => switchCamera(),
       onPauseGame: () => {
@@ -1154,6 +1278,19 @@ async function init() {
           avatar.syncSeat();
           const state = player.update(dt, inp, city.solid, traffic.list);
           player.mesh.userData.lastSpeedKmh = state.speedKmh;
+          cockpitIndicators.update({
+            indicatorMode: currentIndicator || 'off',
+            nowMs: now,
+            headlightMode: player.getHeadlightMode(),
+            isNight: tod.isNight,
+            handbrake: inp.handbrake,
+            braking: state.braking,
+            speedKmh: state.speedKmh,
+            drifting: state.drifting,
+            redlineWarning: state.redlineWarning,
+            collided: state.collided,
+            parkedGear: state.parkedGear,
+          });
           const elevY = iskconBridge.getElevationAt(state.position.x, state.position.z, state.y || 0);
           player.setElevation(elevY);
           player.mesh.position.y = elevY;
@@ -1220,6 +1357,7 @@ async function init() {
           const ll = localToLatLng(state.position.x, state.position.z);
           $('hud-coords').textContent = formatLatLng(ll.lat, ll.lng);
           mapLibre.syncPlayer(ll.lat, ll.lng);
+          fullMap?.syncPlayer(ll.lat, ll.lng);
           if (Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) {
             mapLibre.panTo(ll.lat, ll.lng);
           }
@@ -1243,6 +1381,7 @@ async function init() {
               if (dest) {
                 const reroute = routePlanner.setRoute(state.position, dest);
                 mapLibre.drawRoutePolyline(reroute.latLngPoints);
+                fullMap?.drawRoute(reroute.latLngPoints);
                 showFeedback('Recalculating route...', 'info');
               }
             }

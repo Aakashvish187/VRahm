@@ -118,12 +118,20 @@ export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColo
     };
   }
 
+  let headlightMode = 'auto'; // 'off' | 'low' | 'high' | 'auto'
+
+  function setHeadlightMode(mode) {
+    headlightMode = mode;
+  }
+
   function setNightLights(isNight, allowBeam = true) {
+    const lowOn = headlightMode === 'low' || headlightMode === 'high' || (headlightMode === 'auto' && isNight);
+    const highOn = headlightMode === 'high';
     if (model.headlightMat) {
-      model.headlightMat.emissiveIntensity = isNight ? 2.4 : 0.75;
+      model.headlightMat.emissiveIntensity = highOn ? 3.2 : lowOn ? 2.4 : 0.45;
     }
     if (model.headlightBeam) {
-      model.headlightBeam.intensity = isNight && allowBeam ? 4.5 : 0;
+      model.headlightBeam.intensity = highOn && allowBeam ? 7.5 : lowOn && allowBeam ? 4.5 : 0;
     }
   }
 
@@ -151,8 +159,12 @@ export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColo
     setVehicle,
     setBodyColor,
     setNightLights,
+    setHeadlightMode,
+    getHeadlightMode: () => headlightMode,
     setIndicators,
     setTransmissionMode: (m) => physics.setTransmissionMode(m),
+    setAutoGear: (g) => physics.setAutoGear(g),
+    getAutoGear: () => physics.getAutoGear(),
     setDriftMode: (d) => physics.setDriftMode(d),
     shiftUp: () => physics.shiftUp(),
     shiftDown: () => physics.shiftDown(),

@@ -273,12 +273,13 @@ body.is-mobile .desktop-only {
   transform: translateX(-50%);
   z-index: 18;
   max-width: 66vw;
-  background: rgba(20, 23, 26, 0.68);
-  border: 1px solid var(--border-subtle);
+  background: rgba(20, 14, 28, 0.78);
+  border: 1px solid rgba(217, 70, 239, 0.55);
+  box-shadow: 0 2px 10px rgba(147, 51, 234, 0.25);
   border-radius: 999px;
   padding: 3px 11px;
   font-size: 11px;
-  color: var(--gold);
+  color: #f0abfc;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -348,6 +349,22 @@ body.is-mobile .steer-btn {
   height: 68px;
   font-size: 22px;
   border: 2px solid rgba(201, 162, 77, 0.48) !important;
+}
+
+body.is-mobile .virtual-wheel {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 19, 24, 0.42);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  will-change: transform;
 }
 
 body.is-mobile .pedal {
@@ -462,3 +479,261 @@ body.is-mobile .prop-filters input {
   grid-column: 1 / -1;
 }
 
+
+/* Mobile-First Driving Cockpit (Uploaded Wheel + Metallic Pedals + PRND + SVG Indicators) */
+body.is-mobile #touch-wheel-box {
+  position: relative;
+  width: 136px;
+  height: 136px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.is-mobile #touch-wheel-box[hidden] {
+  display: none !important;
+}
+
+body.is-mobile .virtual-wheel {
+  width: 136px;
+  height: 136px;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.6));
+}
+
+body.is-mobile .wheel-img {
+  width: 136px;
+  height: 136px;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.is-mobile .wheel-horn-btn {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 48px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  z-index: 4;
+  cursor: pointer;
+  touch-action: none;
+}
+
+body.is-mobile .wheel-horn-btn.active {
+  background: radial-gradient(circle, rgba(232, 195, 106, 0.28), transparent 70%);
+  transform: translate(-50%, -50%) scale(0.92);
+}
+
+body.is-mobile .mob-light-cluster {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 6px;
+  pointer-events: auto;
+}
+
+body.is-mobile .sig-btn {
+  width: 34px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(18, 21, 25, 0.72);
+  color: #cfd6de;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+body.is-mobile .sig-btn.on {
+  border-color: #22c55e;
+  color: #4ade80;
+  background: rgba(20, 60, 35, 0.85);
+}
+
+body.is-mobile .sig-btn.warn.on {
+  border-color: #ef4444;
+  color: #f87171;
+  background: rgba(70, 20, 20, 0.85);
+}
+
+body.is-mobile .mob-prnd-bar {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+  background: rgba(16, 19, 23, 0.78);
+  padding: 3px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+body.is-mobile .mob-prnd-bar button {
+  min-width: 34px;
+  height: 30px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: #b7c0c8;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 0;
+}
+
+body.is-mobile .mob-prnd-bar button.active {
+  background: linear-gradient(135deg, #c9a24d, #e8c36a);
+  color: #15181c;
+}
+
+body.is-mobile .pedal.img-pedal {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  min-width: 66px;
+  height: 92px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.65));
+  transition: transform 0.06s ease;
+}
+
+body.is-mobile .pedal.img-pedal img {
+  height: 100%;
+  width: auto;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.is-mobile .pedal.img-pedal.active {
+  transform: translateY(4px) scale(0.95);
+  filter: drop-shadow(0 2px 6px rgba(232, 195, 106, 0.55));
+}
+
+body.is-mobile .hb-btn.active {
+  background: rgba(185, 28, 28, 0.88) !important;
+  border-color: #fca5a5 !important;
+  color: #fff !important;
+}
+
+.mob-speedo-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mob-ind-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.cockpit-ind {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.18);
+  transition: color 0.12s ease;
+}
+
+.cockpit-ind.ind-green.on {
+  color: #22c55e;
+  filter: drop-shadow(0 0 4px rgba(34, 197, 94, 0.7));
+}
+
+.cockpit-ind.ind-blue.on {
+  color: #38bdf8;
+  filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.7));
+}
+
+.cockpit-ind.ind-amber.on {
+  color: #f59e0b;
+  filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.7));
+}
+
+.cockpit-ind.ind-red.on {
+  color: #ef4444;
+  filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.75));
+}
+
+/* Dual Driving Modes, Left-Handed Layout, Button Sizing & Opacity */
+body.is-mobile #touch-controls {
+  opacity: var(--ctrl-opacity, 0.92);
+}
+
+body.is-mobile #touch-controls.ctrl-lefthand {
+  flex-direction: row-reverse;
+}
+
+body.is-mobile #touch-controls.ctrl-lefthand .touch-left {
+  align-items: flex-end;
+}
+
+body.is-mobile #touch-controls.ctrl-lefthand .touch-right {
+  align-items: flex-start;
+}
+
+body.is-mobile #touch-controls.ctrl-size-small .touch-left,
+body.is-mobile #touch-controls.ctrl-size-small .touch-right {
+  transform: scale(0.88);
+  transform-origin: bottom center;
+}
+
+body.is-mobile #touch-controls.ctrl-size-large .touch-left,
+body.is-mobile #touch-controls.ctrl-size-large .touch-right {
+  transform: scale(1.1);
+  transform-origin: bottom center;
+}
+
+.easy-pedal-lbl {
+  display: none;
+}
+
+body.is-mobile #touch-controls.ctrl-easy .pedal.img-pedal img {
+  display: none !important;
+}
+
+body.is-mobile #touch-controls.ctrl-easy .pedal.img-pedal {
+  min-width: 74px;
+  height: 68px;
+  border-radius: 14px;
+  align-items: center;
+  justify-content: center;
+  filter: none;
+}
+
+body.is-mobile #touch-controls.ctrl-easy .brake-pedal.img-pedal {
+  background: linear-gradient(180deg, rgba(152, 42, 42, 0.88), rgba(95, 24, 24, 0.92)) !important;
+  border: 2px solid rgba(255, 160, 160, 0.55) !important;
+}
+
+body.is-mobile #touch-controls.ctrl-easy .gas-pedal.img-pedal {
+  background: linear-gradient(180deg, rgba(38, 102, 72, 0.88), rgba(22, 62, 44, 0.92)) !important;
+  border: 2px solid var(--gold) !important;
+}
+
+body.is-mobile #touch-controls.ctrl-easy .easy-pedal-lbl {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 800;
+  color: #fff;
+  letter-spacing: 0.04em;
+}
+
+body.is-mobile .easy-horn-btn {
+  width: 48px !important;
+  height: 48px !important;
+  font-size: 18px !important;
+}

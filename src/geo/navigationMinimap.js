@@ -49,29 +49,36 @@ export function createNavigationMinimap(canvasEl, paths = []) {
       ctx.stroke();
     }
 
-    // Draw remaining cyan GPS route
+    // Draw remaining GTA-style purple GPS route
     if (routePoints && routePoints.length >= 2) {
-      ctx.strokeStyle = '#00e5ff';
-      ctx.lineWidth = 3.2;
-      ctx.beginPath();
       const start = Math.max(0, closestIdx);
+      ctx.beginPath();
       for (let i = start; i < routePoints.length; i++) {
         const rx = (routePoints[i].x - playerPos.x) * scale;
         const ry = (routePoints[i].z - playerPos.z) * scale;
         if (i === start) ctx.moveTo(rx, ry);
         else ctx.lineTo(rx, ry);
       }
+      ctx.strokeStyle = 'rgba(126, 34, 206, 0.55)';
+      ctx.lineWidth = 6.2;
+      ctx.stroke();
+
+      ctx.strokeStyle = '#e879f9';
+      ctx.lineWidth = 3.2;
       ctx.stroke();
     }
 
-    // Destination marker
+    // Purple destination marker
     if (destPos) {
       const dx = (destPos.x - playerPos.x) * scale;
       const dy = (destPos.z - playerPos.z) * scale;
-      ctx.fillStyle = '#ffc425';
+      ctx.fillStyle = '#d946ef';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(dx, dy, 4.5, 0, Math.PI * 2);
+      ctx.arc(dx, dy, 5, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
     }
     ctx.restore();
 

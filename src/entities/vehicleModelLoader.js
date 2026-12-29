@@ -32,6 +32,13 @@ export function normalizeVehicleClone(sourceObj, targetLength, castShadow = true
   obj.rotation.set(0, 0, 0);
   obj.scale.set(1, 1, 1);
 
+  // Strip oversized baked shadow planes (e.g. honda_city_2017.glb 196x229 shadow node) before Box3 scaling
+  const shadowNodes = [];
+  obj.traverse((c) => {
+    if (c.name === 'shadow' || c.name === 'shadow_shadow_1Material_0') shadowNodes.push(c);
+  });
+  for (const s of shadowNodes) s.parent?.remove(s);
+
   const box1 = new THREE.Box3().setFromObject(obj);
   const size1 = new THREE.Vector3();
   box1.getSize(size1);
@@ -44,7 +51,10 @@ export function normalizeVehicleClone(sourceObj, targetLength, castShadow = true
     obj.rotation.y += Math.PI;
   } else {
     obj.updateMatrixWorld(true);
-    const frontNode = obj.getObjectByName('frontLampGlass') || obj.getObjectByName('frontLamp');
+    const frontNode =
+      obj.getObjectByName('frontLampGlass') ||
+      obj.getObjectByName('frontLamp') ||
+      obj.getObjectByName('Bdy_emit 2_0');
     if (frontNode) {
       const fBox = new THREE.Box3().setFromObject(frontNode);
       const fCenter = new THREE.Vector3();

@@ -162,26 +162,27 @@ export function createRoutePlanner(scene, paths, nodes, poiData = [], flyover = 
     return runDijkstra(startKey, endKey, adjUndirected);
   }
 
-  // Visual 3D glowing cyan GPS road ribbon & floating GTA direction arrows
-  const ribbonMat = new THREE.MeshBasicMaterial({
-    color: 0x00d8ff,
+  // Visual 3D glowing GTA-style purple GPS road ribbon & floating direction arrows
+  const ribbonGlowMat = new THREE.MeshBasicMaterial({
+    color: 0x7e22ce,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.36,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ribbonMat = new THREE.MeshBasicMaterial({
+    color: 0xd946ef,
+    transparent: true,
+    opacity: 0.85,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
   let routeRibbon = null;
+  let routeGlowRibbon = null;
   let lastTrimIdx = -1;
   const worldArrows = createWorldDirectionArrows(scene, flyover);
 
-  function buildRouteRibbon(pts) {
-    if (routeRibbon) {
-      scene.remove(routeRibbon);
-      routeRibbon.geometry.dispose();
-      routeRibbon = null;
-    }
-    if (!pts || pts.length < 2) return;
-    const halfW = 1.25;
+  function buildRibbonMesh(pts, halfW, yOffset, mat) {
     const pos = [];
     const idx = [];
     for (let i = 0; i < pts.length; i++) {
@@ -191,7 +192,7 @@ export function createRoutePlanner(scene, paths, nodes, poiData = [], flyover = 
       const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
       const nx = -(b.z - a.z) / len;
       const nz = (b.x - a.x) / len;
-      const y = ((flyover?.surfaceAt?.(p.x, p.z)) || 0) + 0.24;
+      const y = ((flyover?.surfaceAt?.(p.x, p.z)) || 0) + yOffset;
       pos.push(p.x + nx * halfW, y, p.z + nz * halfW);
       pos.push(p.x - nx * halfW, y, p.z - nz * halfW);
       if (i < pts.length - 1) {
@@ -202,19 +203,35 @@ export function createRoutePlanner(scene, paths, nodes, poiData = [], flyover = 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setIndex(idx);
-    routeRibbon = new THREE.Mesh(geo, ribbonMat);
-    scene.add(routeRibbon);
+    return new THREE.Mesh(geo, mat);
+  }
+
+  function buildRouteRibbon(pts) {
+    if (routeRibbon) {
+      scene.remove(routeRibbon);
+      routeRibbon.geometry.dispose();
+      routeRibbon = null;
+    }
+    if (routeGlowRibbon) {
+      scene.remove(routeGlowRibbon);
+      routeGlowRibbon.geometry.dispose();
+      routeGlowRibbon = null;
+    }
+    if (!pts || pts.length < 2) return;
+    routeGlowRibbon = buildRibbonMesh(pts, 2.05, 0.21, ribbonGlowMat);
+    routeRibbon = buildRibbonMesh(pts, 1.15, 0.25, ribbonMat);
+    scene.add(routeGlowRibbon, routeRibbon);
   }
   const beaconGroup = new THREE.Group();
   const beaconRing = new THREE.Mesh(
-    new THREE.RingGeometry(2.5, 4.0, 24),
-    new THREE.MeshBasicMaterial({ color: 0xc9a24d, side: THREE.DoubleSide })
+    new THREE.RingGeometry(2.5, 4.2, 24),
+    new THREE.MeshBasicMaterial({ color: 0xe879f9, side: THREE.DoubleSide })
   );
   beaconRing.rotation.x = -Math.PI / 2;
   beaconRing.position.y = 0.25;
   const beaconPillar = new THREE.Mesh(
     new THREE.CylinderGeometry(0.45, 0.45, 36, 12),
-    new THREE.MeshBasicMaterial({ color: 0xc9a24d, transparent: true, opacity: 0.45 })
+    new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.48 })
   );
   beaconPillar.position.y = 18;
   beaconGroup.add(beaconRing, beaconPillar);
@@ -278,6 +295,11 @@ export function createRoutePlanner(scene, paths, nodes, poiData = [], flyover = 
       scene.remove(routeRibbon);
       routeRibbon.geometry.dispose();
       routeRibbon = null;
+    }
+    if (routeGlowRibbon) {
+      scene.remove(routeGlowRibbon);
+      routeGlowRibbon.geometry.dispose();
+      routeGlowRibbon = null;
     }
     lastTrimIdx = -1;
     worldArrows.update([], 0, 0);

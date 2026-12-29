@@ -73,11 +73,21 @@ export function createMapLibreBridge(containerEl) {
           data: { type: 'FeatureCollection', features: [] },
         });
         map.addLayer({
+          id: 'route-glow',
+          type: 'line',
+          source: 'route',
+          paint: {
+            'line-color': '#7e22ce',
+            'line-width': 9,
+            'line-opacity': 0.45,
+          },
+        });
+        map.addLayer({
           id: 'route-line',
           type: 'line',
           source: 'route',
           paint: {
-            'line-color': '#c9a24d',
+            'line-color': '#e879f9',
             'line-width': 4,
           },
         });

@@ -8,12 +8,13 @@ import {
 import { ACHIEVEMENT_DEFS } from '../gameplay/progressionManager.js';
 
 const GARAGE_VEHICLES = [
-  { id: 'hatchback', label: 'Maruti Suzuki Swift', cost: 0, topKmh: 117, speed: 72, accel: 78, handling: 88, braking: 85 },
-  { id: 'sedan', label: 'Honda City (2017)', cost: 0, topKmh: 135, speed: 84, accel: 80, handling: 84, braking: 82 },
-  { id: 'suv', label: 'Compact SUV', cost: 0, topKmh: 122, speed: 76, accel: 74, handling: 76, braking: 78 },
-  { id: 'sports', label: 'Lamborghini Aventador', cost: 0, topKmh: 200, speed: 100, accel: 96, handling: 92, braking: 95 },
-  { id: 'auto', label: 'Ahmedabad CNG Auto', cost: 0, topKmh: 60, speed: 46, accel: 68, handling: 92, braking: 80 },
-  { id: 'motorcycle', label: 'Commuter 125cc', cost: 0, topKmh: 95, speed: 68, accel: 94, handling: 90, braking: 86 },
+  { id: 'hatchback', label: 'Maruti Suzuki Swift', cost: 0, topKmh: 117, speed: 72, accel: 78, handling: 88, braking: 85, gearbox: '5-Speed Auto / Manual' },
+  { id: 'sedan', label: 'Honda City (2017)', cost: 0, topKmh: 135, speed: 84, accel: 80, handling: 84, braking: 82, gearbox: '5-Speed Auto / Manual' },
+  { id: 'suv', label: 'Compact SUV', cost: 0, topKmh: 122, speed: 76, accel: 74, handling: 76, braking: 78, gearbox: '5-Speed Auto / Manual' },
+  { id: 'defender', label: 'Land Rover Defender 110', cost: 0, topKmh: 250, speed: 98, accel: 86, handling: 78, braking: 84, gearbox: '6-Speed Auto / Manual' },
+  { id: 'sports', label: 'Lamborghini Aventador', cost: 0, topKmh: 200, speed: 100, accel: 96, handling: 92, braking: 95, gearbox: '6-Speed Auto / Manual' },
+  { id: 'auto', label: 'Ahmedabad CNG Auto', cost: 0, topKmh: 60, speed: 46, accel: 68, handling: 92, braking: 80, gearbox: '4-Speed Auto / Manual' },
+  { id: 'motorcycle', label: 'Commuter 125cc', cost: 0, topKmh: 95, speed: 68, accel: 94, handling: 90, braking: 86, gearbox: '5-Speed Auto / Manual' },
 ];
 
 const PAINT_SWATCHES = [
@@ -233,6 +234,7 @@ export function createGameScreens({
           <b>${gv.label}</b>
           <span class="mission-cat">${prof.category} • ${gv.topKmh} km/h</span>
         </div>
+        <div class="prop-meta" style="margin-bottom:4px">${gv.gearbox || `${prof.gearRatios.length}-Speed Auto / Manual`} &bull; Mass: ${prof.mass} kg</div>
         <div class="stat-bars">
           <div>Speed <div class="bar-track"><div class="bar-fill rpm" style="width:${gv.speed}%"></div></div></div>
           <div>Accel <div class="bar-track"><div class="bar-fill rpm" style="width:${gv.accel}%"></div></div></div>

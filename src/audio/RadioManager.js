@@ -16,12 +16,14 @@ export const GUJARATI_PLAYLIST = [
   { videoId: 'V-GBalt5WBY', title: 'Mafiya — Gaman Santhal & Mahesh Vanzara', index: 0 },
   { videoId: 'n-TAsjRSgSg', title: 'Hapado — Gaman Santhal', index: 1 },
   { videoId: 'd_w3otea7ao', title: 'Manekchok Nu Moti — Jaymin Dabhoda & Gaman Santhal', index: 2 },
+  { videoId: 'RYUsiaABGhU', title: 'VRAHM Custom Track (RYUsiaABGhU)', index: 3 },
 ];
 
 export const VEHICLE_LABELS = {
   hatchback: 'Maruti Suzuki Swift',
   sedan: 'Honda City (2017)',
   suv: 'Compact SUV',
+  defender: 'Land Rover Defender 110',
   sports: 'Lamborghini Aventador',
   auto: 'Ahmedabad CNG Auto',
   motorcycle: 'Commuter 125cc',

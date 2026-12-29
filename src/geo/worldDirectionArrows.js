@@ -25,14 +25,14 @@ export function createWorldDirectionArrows(scene, flyover = null) {
   geo.rotateX(Math.PI / 2);
 
   const straightMat = new THREE.MeshBasicMaterial({
-    color: 0x00e5ff,
+    color: 0xc026d3,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.9,
   });
   const turnMat = new THREE.MeshBasicMaterial({
-    color: 0xffc425,
+    color: 0xff3df0,
     transparent: true,
-    opacity: 0.95,
+    opacity: 0.98,
   });
 
   const pool = [];

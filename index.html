@@ -549,12 +549,15 @@
       <button id="mob-ext-exit" class="secondary">Exit Car</button>
     </div>
 
-    <!-- Compact Top-Center Speedometer -->
+    <!-- Compact Top-Center Speedometer & Cockpit Indicators -->
     <div id="mob-speedo" hidden>
-      <span id="mob-spd-val" class="mob-spd-val">0</span>
-      <span class="mob-spd-unit">KM/H</span>
-      <span id="mob-spd-gear" class="mob-spd-gear">N</span>
-      <div class="mob-rpm-track"><div id="mob-rpm-fill" class="mob-rpm-fill"></div></div>
+      <div class="mob-speedo-main">
+        <span id="mob-spd-val" class="mob-spd-val">0</span>
+        <span class="mob-spd-unit">KM/H</span>
+        <span id="mob-spd-gear" class="mob-spd-gear">N</span>
+        <div class="mob-rpm-track"><div id="mob-rpm-fill" class="mob-rpm-fill"></div></div>
+      </div>
+      <div id="mob-cockpit-indicators" class="mob-ind-strip" aria-label="Dashboard Indicators"></div>
     </div>
 
     <!-- Collapsed GPS Turn Pill -->
@@ -590,6 +593,10 @@
       <div class="mob-drawer-card" style="text-align:center;max-height:90dvh;overflow-y:auto">
         <div class="brand-badge">VRAHM MENU</div>
         <div class="mob-pause-stack">
+          <div class="mob-ctrl-mode-box" style="padding:8px;border:1px solid var(--border-subtle);border-radius:10px;background:rgba(255,255,255,0.03)">
+            <div id="mp-ctrl-mode-label" style="font-size:11px;color:var(--gold);font-weight:700">CURRENT MODE: REALISTIC COCKPIT</div>
+            <button id="mp-ctrl-mode-switch" class="secondary" style="margin-top:6px;width:100%">SWITCH TO EASY CONTROLS</button>
+          </div>
           <button id="mp-resume">RESUME DRIVING</button>
           <button id="mp-props" class="secondary">EXPLORE PROPERTIES</button>
           <button id="mp-map" class="secondary">MAP &amp; NAVIGATION</button>
@@ -608,15 +615,31 @@
   <!-- Mobile / Touch Driving Controls -->
   <div id="touch-controls" hidden>
     <div class="touch-left">
-      <div id="touch-steer-buttons" style="display:flex;gap:10px">
+      <div id="mob-light-cluster" class="mob-light-cluster" aria-label="Signals and Lights">
+        <button id="mob-sig-left" type="button" class="sig-btn" aria-label="Left Turn Signal">◀</button>
+        <button id="mob-sig-hazard" type="button" class="sig-btn" aria-label="Hazard Lights">⚠</button>
+        <button id="mob-sig-right" type="button" class="sig-btn" aria-label="Right Turn Signal">▶</button>
+        <button id="mob-lights-btn" type="button" class="sig-btn" aria-label="Headlights">☀</button>
+      </div>
+      <div id="touch-steer-buttons" style="display:flex;gap:10px;align-items:center" hidden>
         <button data-k="l" class="steer-btn" aria-label="Steer Left">&#9664;</button>
         <button data-k="r" class="steer-btn" aria-label="Steer Right">&#9654;</button>
+        <button id="easy-horn-btn" data-k="horn" class="steer-btn easy-horn-btn" aria-label="Horn">🔊</button>
       </div>
-      <div id="touch-wheel-box" hidden>
-        <div id="virtual-wheel" class="virtual-wheel" aria-label="Virtual Steering Wheel">◎</div>
+      <div id="touch-wheel-box">
+        <div id="virtual-wheel" class="virtual-wheel" aria-label="350 Degree Steering Wheel">
+          <img src="/assets/cockpit/steering-wheel.png" class="wheel-img" draggable="false" alt="Steering Wheel">
+        </div>
+        <button id="wheel-horn-btn" type="button" data-k="horn" class="wheel-horn-btn" aria-label="Car Horn"></button>
       </div>
     </div>
     <div class="touch-right">
+      <div id="mob-prnd-bar" class="mob-prnd-bar" aria-label="Gear Selector">
+        <button type="button" data-prnd="P">P</button>
+        <button type="button" data-prnd="R">R</button>
+        <button type="button" data-prnd="N" class="active">N</button>
+        <button type="button" data-prnd="D">D</button>
+      </div>
       <div class="touch-aux">
         <button id="touch-exit-btn" class="aux-btn" aria-label="Exit or Enter Car">EXIT</button>
         <button id="touch-drift-btn" class="aux-btn" aria-label="Toggle Drift">DRIFT</button>
@@ -625,11 +648,23 @@
         <button id="touch-gear-up" class="aux-btn" aria-label="Gear Up">G+</button>
         <button id="touch-cam-btn" class="aux-btn" aria-label="Switch Camera">CAM</button>
         <button data-k="horn" class="aux-btn" aria-label="Horn">HORN</button>
-        <button data-k="hb" class="aux-btn hb-btn" aria-label="Handbrake">HB</button>
+        <button id="touch-hb-btn" data-k="hb" class="aux-btn hb-btn" aria-label="Handbrake">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="7"/>
+            <path d="M5 6.5A10 10 0 0 0 5 17.5M19 6.5A10 10 0 0 1 19 17.5"/>
+            <text x="12" y="15.5" text-anchor="middle" font-size="10" font-weight="800" fill="currentColor" stroke="none">P</text>
+          </svg>
+        </button>
       </div>
       <div class="touch-pedals">
-        <button data-k="d" class="pedal brake-pedal" aria-label="Brake or Reverse">BRAKE / R</button>
-        <button data-k="u" class="pedal gas-pedal" aria-label="Accelerate">GAS</button>
+        <button data-k="d" class="pedal brake-pedal img-pedal" aria-label="Brake or Reverse">
+          <img src="/assets/cockpit/pedal-brake.svg" draggable="false" alt="Brake Pedal">
+          <span class="easy-pedal-lbl">BRAKE</span>
+        </button>
+        <button data-k="u" class="pedal gas-pedal img-pedal" aria-label="Accelerator">
+          <img src="/assets/cockpit/pedal-gas.svg" draggable="false" alt="Accelerator Pedal">
+          <span class="easy-pedal-lbl">GAS</span>
+        </button>
       </div>
     </div>
   </div>
@@ -817,7 +852,13 @@
           <select id="set-traffic"><option value="low">Low</option><option value="normal">Normal</option><option value="heavy">Heavy</option></select>
         </label>
         <label>Default Camera
-          <select id="set-camera"><option value="chase">Third-Person Chase</option><option value="close">Close Chase</option><option value="dashboard">Dashboard</option></select>
+          <select id="set-camera">
+            <option value="chase">Third-Person Chase</option>
+            <option value="close">Close Chase</option>
+            <option value="dashboard">First-Person Cockpit</option>
+            <option value="cinematic">Cinematic Follow</option>
+            <option value="orbit">Exterior Orbit</option>
+          </select>
         </label>
         <label style="display:flex;align-items:center;gap:8px"><input id="set-skip-intro" type="checkbox"> Skip Mission Intro</label>
         <label style="display:flex;align-items:center;gap:8px"><input id="set-audio-muted" type="checkbox"> Mute All Audio</label>
@@ -825,6 +866,51 @@
         <label>Engine Volume <input id="set-vol-engine" type="range" min="0" max="1" step="0.05"></label>
         <label>Music Volume <input id="set-vol-music" type="range" min="0" max="1" step="0.05"></label>
         <label>Effects Volume <input id="set-vol-effects" type="range" min="0" max="1" step="0.05"></label>
+        <hr style="border-color:rgba(255,255,255,0.1);margin:10px 0">
+        <div class="brand-badge" style="margin-bottom:6px">DRIVING CONTROLS</div>
+        <label>Control Mode
+          <select id="set-ctrl-mode">
+            <option value="wheel">Realistic Cockpit (350° Wheel + Pedals)</option>
+            <option value="buttons">Easy Button Controls</option>
+            <option value="gyro">Gyroscope Tilt</option>
+          </select>
+        </label>
+        <label>Steering Sensitivity
+          <select id="set-ctrl-sens">
+            <option value="0.7">Low</option>
+            <option value="1">Medium</option>
+            <option value="1.3">High</option>
+          </select>
+        </label>
+        <label>Steering Return Speed
+          <select id="set-ctrl-return">
+            <option value="0.9">Low (Slow Return)</option>
+            <option value="0.84">Medium</option>
+            <option value="0.75">High (Fast Return)</option>
+          </select>
+        </label>
+        <label>Button Size
+          <select id="set-ctrl-size">
+            <option value="small">Small</option>
+            <option value="medium">Medium</option>
+            <option value="large">Large</option>
+          </select>
+        </label>
+        <label>Control Opacity <input id="set-ctrl-opacity" type="range" min="0.45" max="1" step="0.05"></label>
+        <label>Control Layout
+          <select id="set-ctrl-hand">
+            <option value="right">Right-Handed (Steer Left • Pedals Right)</option>
+            <option value="left">Left-Handed (Pedals Left • Steer Right)</option>
+          </select>
+        </label>
+        <label>Handbrake Behavior
+          <select id="set-ctrl-hb">
+            <option value="hold">Hold to Brake</option>
+            <option value="toggle">Tap to Toggle</option>
+          </select>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px"><input id="set-ctrl-assist" type="checkbox"> Steering Assistance</label>
+        <label style="display:flex;align-items:center;gap:8px"><input id="set-ctrl-vibe" type="checkbox"> Vibration Feedback</label>
         <button id="btn-replay-tutorial" type="button" class="secondary">Replay Onboarding Tutorial</button>
       </div>
     </div>
@@ -856,6 +942,24 @@
         <button id="btn-result-home" class="secondary">Home Menu</button>
       </div>
     </div>
+  </div>
+
+  <!-- Phase 33: Interactive Full-Screen Ahmedabad Map Overlay -->
+  <div id="full-map-overlay" class="fmap-overlay" hidden>
+    <div id="fmap-canvas" class="fmap-canvas"></div>
+    <div class="fmap-topbar">
+      <div class="fmap-search-wrap">
+        <input id="fmap-search" type="search" placeholder="Search Ahmedabad properties, landmarks, roads..." autocomplete="off">
+        <div id="fmap-results" class="fmap-results" hidden></div>
+      </div>
+      <div class="fmap-controls">
+        <button id="fmap-zin" type="button" class="secondary" aria-label="Zoom In">+</button>
+        <button id="fmap-zout" type="button" class="secondary" aria-label="Zoom Out">−</button>
+        <button id="fmap-center" type="button" class="secondary" aria-label="Center on Car">⌖</button>
+        <button id="fmap-close" type="button" class="fmap-return-btn">RETURN TO DRIVING</button>
+      </div>
+    </div>
+    <div id="fmap-card" class="fmap-card" hidden></div>
   </div>
 
   <script type="module" src="/src/main.js"></script>

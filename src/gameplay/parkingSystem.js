@@ -13,11 +13,17 @@ export function createParkingSystem(scene) {
 
   const bayMat = new THREE.MeshBasicMaterial({ color: 0xc9a24d, side: THREE.DoubleSide });
   const bollardMat = new THREE.MeshStandardMaterial({ color: 0xe6a11a, roughness: 0.5 });
+  const arrowMat = new THREE.MeshBasicMaterial({
+    color: 0xd946ef,
+    transparent: true,
+    opacity: 0.85,
+    side: THREE.DoubleSide,
+  });
 
   // Parking bay outline (3.2m x 5.6m)
   const w = 3.2;
   const l = 5.6;
-  const t = 0.16;
+  const t = 0.18;
   const borders = [
     [w, t, 0, l / 2],
     [w, t, 0, -l / 2],
@@ -27,8 +33,27 @@ export function createParkingSystem(scene) {
   for (const [bw, bl, bx, bz] of borders) {
     const line = new THREE.Mesh(new THREE.PlaneGeometry(bw, bl), bayMat);
     line.rotation.x = -Math.PI / 2;
-    line.position.set(bx, 0.14, bz);
+    line.position.set(bx, 0.15, bz);
     group.add(line);
+  }
+
+  // Ground directional parking chevrons inside bay
+  const chevShape = new THREE.Shape();
+  chevShape.moveTo(0, 0.55);
+  chevShape.lineTo(0.55, -0.2);
+  chevShape.lineTo(0.25, -0.2);
+  chevShape.lineTo(0, 0.16);
+  chevShape.lineTo(-0.25, -0.2);
+  chevShape.lineTo(-0.55, -0.2);
+  chevShape.closePath();
+  const chevGeo = new THREE.ShapeGeometry(chevShape);
+  chevGeo.rotateX(-Math.PI / 2);
+  const floorArrows = [];
+  for (const zOff of [-1.4, 0, 1.4]) {
+    const arr = new THREE.Mesh(chevGeo, arrowMat);
+    arr.position.set(0, 0.16, zOff);
+    group.add(arr);
+    floorArrows.push(arr);
   }
 
   // Corner bollards
@@ -85,27 +110,48 @@ export function createParkingSystem(scene) {
     // Allow forward or reverse alignment
     const alignedDiff = Math.min(angleDiff, Math.abs(Math.PI - angleDiff));
 
+    const distMeters = Math.round(Math.hypot(dx, dz));
     const inside = Math.abs(localX) < 0.9 && Math.abs(localZ) < 1.1;
     const aligned = alignedDiff < 0.24; // ~14 deg
     const slow = playerState.speedKmh <= 2;
+    const reverseSuggested = Math.abs(angleDiff - Math.PI) < 0.65 && localZ > 0.7;
+
+    // Dynamic bay color feedback (gold -> purple approach -> emerald aligned)
+    if (inside && aligned && slow) {
+      bayMat.color.setHex(0x22c55e);
+      arrowMat.color.setHex(0x22c55e);
+    } else if (distMeters <= 20) {
+      bayMat.color.setHex(0xd946ef);
+      arrowMat.color.setHex(0xe879f9);
+    } else {
+      bayMat.color.setHex(0xc9a24d);
+      arrowMat.color.setHex(0xd946ef);
+    }
+
+    // Pulse floor directional arrows
+    const nowSec = performance.now() * 0.004;
+    for (let i = 0; i < floorArrows.length; i++) {
+      const pulse = 0.55 + 0.45 * Math.sin(nowSec - i * 1.1);
+      floorArrows[i].scale.setScalar(0.9 + pulse * 0.22);
+    }
 
     let hint = '';
-    if (Math.hypot(dx, dz) > 25) {
-      hint = `Drive to Parking Zone (${Math.round(Math.hypot(dx, dz))}m)`;
+    if (distMeters > 25) {
+      hint = `Drive to Parking Zone (${distMeters}m)`;
     } else if (!slow) {
-      hint = 'Reduce speed to park';
+      hint = `Slow down to park (${distMeters}m)`;
     } else if (localZ < -0.7) {
       hint = 'Move forward slightly';
     } else if (localZ > 0.7) {
-      hint = 'Reverse slightly';
+      hint = reverseSuggested ? 'Reverse gently into bay' : 'Reverse slightly';
     } else if (localX < -0.5) {
-      hint = 'Adjust right';
+      hint = 'Steer right to align';
     } else if (localX > 0.5) {
-      hint = 'Adjust left';
+      hint = 'Steer left to align';
     } else if (!aligned) {
-      hint = 'Straighten vehicle';
+      hint = `Straighten vehicle (${Math.round((alignedDiff * 180) / Math.PI)}°)`;
     } else {
-      hint = 'Hold steady...';
+      hint = 'Hold steady to confirm parking...';
     }
 
     if (inside && aligned && slow) {
@@ -115,7 +161,7 @@ export function createParkingSystem(scene) {
         const posScore = Math.max(0, 1 - Math.hypot(localX, localZ) / 1.4);
         const angScore = Math.max(0, 1 - alignedDiff / 0.3);
         accuracy = Math.round((posScore * 0.6 + angScore * 0.4) * 100);
-        hint = `Perfect Parking! (${accuracy}%)`;
+        hint = `Parking Confirmed! (${accuracy}% accuracy)`;
       }
     } else {
       holdTimer = Math.max(0, holdTimer - dt * 0.5);
@@ -126,6 +172,11 @@ export function createParkingSystem(scene) {
       completed,
       accuracy,
       hint,
+      distanceMeters: distMeters,
+      lateralOffset: Number(localX.toFixed(2)),
+      longitudinalOffset: Number(localZ.toFixed(2)),
+      angleDeg: Math.round((alignedDiff * 180) / Math.PI),
+      reverseSuggested,
       progress: Math.min(1, holdTimer / 1.0),
     };
   }

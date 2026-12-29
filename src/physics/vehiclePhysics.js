@@ -69,9 +69,11 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
   }
 
   let transmissionMode = 'AUTO'; // 'AUTO' | 'MANUAL'
+  let autoGearLock = 'D'; // 'P' | 'R' | 'N' | 'D'
   let manualGearIndex = 1; // 1..gearRatios.length, 0=N, -1=R
   let driftMode = false;
   let currentElevationY = 0;
+  let smoothThrottle = 0;
 
   const state = {
     x: startPos.x,
@@ -111,6 +113,15 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
   function setDriftMode(enabled) {
     driftMode = Boolean(enabled);
     state.driftMode = driftMode;
+  }
+
+  function setAutoGear(prnd) {
+    const next = String(prnd || 'D').toUpperCase();
+    if (!['P', 'R', 'N', 'D'].includes(next)) return false;
+    // Prevent unsafe transition into Reverse or Park while moving forward > 4 km/h
+    if ((next === 'R' || next === 'P') && state.forwardSpeed > 1.2) return false;
+    autoGearLock = next;
+    return true;
   }
 
   function shiftUp() {
@@ -178,7 +189,9 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
   }
 
   function step(dt, input, solid, trafficList) {
-    const throttle = Math.max(0, input.go);
+    const rawThrottle = Math.max(0, input.go);
+    smoothThrottle += (rawThrottle - smoothThrottle) * Math.min(1, 7.5 * dt);
+    const throttle = rawThrottle > 0 ? smoothThrottle : 0;
     const brakeInput = Math.max(0, -input.go);
     const steerInput = input.turn; // +1 left, -1 right
     const handbrake = Boolean(input.handbrake);
@@ -204,7 +217,14 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     const ratios = profile.gearRatios || [3.5, 2.0, 1.35, 1.0, 0.78];
 
     if (transmissionMode === 'AUTO') {
-      if (vForward < -0.25) {
+      if (autoGearLock === 'P') {
+        state.gearIndex = 0;
+        vForward = 0;
+      } else if (autoGearLock === 'N') {
+        state.gearIndex = 0;
+      } else if (autoGearLock === 'R') {
+        state.gearIndex = -1;
+      } else if (vForward < -0.25) {
         state.gearIndex = -1;
       } else if (speedAbs < 0.25 && throttle === 0) {
         state.gearIndex = 0;
@@ -220,6 +240,9 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     } else {
       state.gearIndex = manualGearIndex;
     }
+
+    const effectiveHandbrake = handbrake || (transmissionMode === 'AUTO' && autoGearLock === 'P');
+    state.parkedGear = transmissionMode === 'AUTO' && autoGearLock === 'P';
 
     const activeRatio =
       state.gearIndex > 0
@@ -270,11 +293,12 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     }
     vForward = Math.max(-profile.maxSpeedReverse, Math.min(profile.maxSpeedForward, vForward));
 
-    // Speed-dependent steering
+    // Speed-dependent steering with natural caster self-centering
     const maxSteerAtSpeed =
       profile.maxSteerAngle / (1 + speedAbs * profile.steerSpeedFactor);
     const targetSteer = steerInput * maxSteerAtSpeed;
-    const steerRate = steerInput !== 0 ? 5.5 : 8.0;
+    const selfCenterRate = 6.5 + Math.min(6.0, speedAbs * 0.28);
+    const steerRate = steerInput !== 0 ? 6.2 : selfCenterRate;
     state.steerAngle += (targetSteer - state.steerAngle) * Math.min(1, steerRate * dt);
 
     // Bicycle-model yaw rate
@@ -406,6 +430,8 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     teleportTo,
     bounceBack,
     setTransmissionMode,
+    setAutoGear,
+    getAutoGear: () => autoGearLock,
     setDriftMode,
     shiftUp,
     shiftDown,

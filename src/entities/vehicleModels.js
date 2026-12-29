@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadGlbOnce, normalizeVehicleClone } from './vehicleModelLoader.js';
+import { buildRepairedHondaCity } from './hondaCityLoader.js';
 
 function createWheel(radius = 0.31, width = 0.21) {
   const wheelGroup = new THREE.Group();
@@ -327,13 +328,13 @@ export function createPlayerVehicleModel(profileId = 'hatchback', paintColor = 0
   if (profileId === 'sedan') {
     const m = createHatchbackModel(paintColor);
     m.bodyGroup.scale.set(1.0, 0.96, 1.14);
-    let sedanGlb = null;
+    let hondaRepaired = null;
     const baseSetColor = m.setBodyColor;
     m.setBodyColor = (hex) => {
       baseSetColor?.(hex);
-      sedanGlb?.traverse((c) => {
-        if (c.isMesh && c.material?.name === 'Body') c.material.color.setHex(hex);
-      });
+      if (hondaRepaired?.bodyMats?.length) {
+        for (const mat of hondaRepaired.bodyMats) mat.color.setHex(hex);
+      }
     };
     loadGlbOnce('/models/vehicles/traffic/honda_city_2017.glb')
       .then((scene) => {
@@ -343,15 +344,42 @@ export function createPlayerVehicleModel(profileId = 'hatchback', paintColor = 0
         });
         m.frontSteerPivots.forEach((p) => (p.visible = false));
         m.wheels.forEach((w) => (w.visible = false));
-        sedanGlb = normalizeVehicleClone(scene, 4.45, true, { paintColor });
-        m.bodyGroup.add(sedanGlb);
+
+        hondaRepaired = buildRepairedHondaCity(scene, paintColor);
+        m.bodyGroup.add(hondaRepaired.root);
+
+        if (hondaRepaired.hasSplitWheels) {
+          m.wheels.length = 0;
+          m.wheels.push(...hondaRepaired.wheels);
+          m.frontSteerPivots.length = 0;
+          m.frontSteerPivots.push(...hondaRepaired.frontSteerPivots);
+        }
       })
-      .catch(() => {});
+      .catch((err) => {
+        console.warn('Honda City GLB load error:', err);
+      });
     return m;
   }
   if (profileId === 'suv') {
     const m = createHatchbackModel(paintColor);
     m.bodyGroup.scale.set(1.06, 1.18, 1.1);
+    return m;
+  }
+  if (profileId === 'defender') {
+    const m = createHatchbackModel(paintColor);
+    m.bodyGroup.scale.set(1.16, 1.32, 1.23);
+    loadGlbOnce('/models/vehicles/suv/land_rover_defender_110.glb')
+      .then((scene) => {
+        m.bodyGroup.scale.set(1, 1, 1);
+        m.bodyGroup.children.forEach((c) => {
+          c.visible = false;
+        });
+        m.frontSteerPivots.forEach((p) => (p.visible = false));
+        m.wheels.forEach((w) => (w.visible = false));
+        const glb = normalizeVehicleClone(scene, 4.76, true);
+        m.bodyGroup.add(glb);
+      })
+      .catch(() => {});
     return m;
   }
   if (profileId === 'sports') {

@@ -48,7 +48,11 @@ export const AHMEDABAD_ZONES = [
  * Landmarks outside playable 3D OSM bounds are marked Map Preview Only.
  */
 export const AHMEDABAD_LANDMARKS = [
+  { id: 'lm-bodakdev', name: 'Bodakdev', locality: 'Bodakdev', lat: 23.0387, lng: 72.5116, category: 'Locality / Core' },
+  { id: 'lm-thaltej', name: 'Thaltej', locality: 'Thaltej', lat: 23.0495, lng: 72.5155, category: 'Locality / North' },
+  { id: 'lm-sghighway', name: 'SG Highway (Bodakdev–Thaltej)', locality: 'SG Highway', lat: 23.0387, lng: 72.5180, category: 'Highway Corridor' },
   { id: 'lm-iskcon', name: 'ISKCON Cross Roads & Temple', locality: 'SG Highway', lat: 23.0273, lng: 72.5078, category: 'Landmark / Junction' },
+  { id: 'lm-vastrapur-lake', name: 'Vastrapur Lake', locality: 'Vastrapur', lat: 23.0396, lng: 72.5290, category: 'Lake / Public Park' },
   { id: 'lm-aom', name: 'Ahmedabad One Mall (AlphaOne)', locality: 'Vastrapur', lat: 23.0402, lng: 72.5316, category: 'Commercial / Mall' },
   { id: 'lm-iima', name: 'IIM Ahmedabad', locality: 'Vastrapur', lat: 23.0315, lng: 72.5326, category: 'Education / Heritage' },
   { id: 'lm-scicity', name: 'Gujarat Science City', locality: 'Science City / Hebatpur', lat: 23.0802, lng: 72.4956, category: 'Landmark / Science' },
