@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCityMaterials } from './materials.js';
 import { getSuppressedOsmIds, getSuppressedOsmIndices } from '../data/landmarkRegistry.js';
+import { appendBuildingArchitecture } from './buildingArchitecture.js';
 import {
   createDisplacedTerrainLOD,
   createDisplacedStoneGeometry,
@@ -416,54 +417,20 @@ export function buildCity(scene, data, osmMeta = null) {
     else if (bm?.shop || bm?.amenity) styleIdx = 4; // Ochre retail/commercial
     else if (h <= 7.5) styleIdx = idx % 3 === 0 ? 5 : idx % 3 === 1 ? 1 : 7; // Sage, Terracotta, or Sandstone
     if (!isSuppressedLandmark) {
-      pushToChunk(geo, `building_${styleIdx}`, 0, a[0].x, -a[0].y);
-    }
-
-    if (!isSuppressedLandmark && h >= 6 && maxX - minX > 4 && maxZ - minZ > 4) {
-      const rw = Math.min(18, (maxX - minX) * 0.42);
-      const rd = Math.min(18, (maxZ - minZ) * 0.42);
-      const roofGeo = new THREE.BoxGeometry(rw, 0.7, rd);
-      roofGeo.translate(cx, h + 0.35, cz);
-      pushToChunk(roofGeo, 'rooftop', 0, cx, cz);
-
-      // Indian apartment overhead water tank on residential roofs >= 9m
-      if (h >= 9 && !bm?.office && idx % 2 === 0) {
-        const tankGeo = new THREE.CylinderGeometry(0.85, 0.85, 1.35, 8);
-        tankGeo.rotateX(Math.PI / 2);
-        tankGeo.translate(cx + rw * 0.28, -(cz - rd * 0.22), h + 1.35);
-        pushToChunk(tankGeo, 'waterTank', 0, cx, cz);
-      }
-
-      // Projecting residential balconies on multi-storey apartments
-      if (!bm?.office && h >= 8.5 && h <= 24 && idx % 2 === 1 && maxX - minX > 6 && maxZ - minZ > 6) {
-        const bw = Math.min(10, (maxX - minX) * 0.55);
-        const bd = (maxZ - minZ) * 0.5 + 0.55;
-        const levels = Math.min(4, Math.floor((h - 3.5) / 3.4));
-        for (let lv = 1; lv <= levels; lv++) {
-          const balGeo = new THREE.BoxGeometry(bw, 1.1, 0.24);
-          balGeo.translate(cx, -(cz + bd), lv * 3.4);
-          pushToChunk(balGeo, 'rooftop', 0, cx, cz);
-        }
-      }
-    }
-    // Compound walls around selected residential & institutional plots
-    if (!isSuppressedLandmark && !bm?.shop && h >= 4 && maxX - minX > 8 && maxZ - minZ > 8 && idx % 4 === 0) {
-      const cw = Math.min(28, maxX - minX + 1.6);
-      const cd = Math.min(28, maxZ - minZ + 1.6);
-      const wallF = new THREE.BoxGeometry(cw, 0.22, 1.05);
-      wallF.translate(cx, -(cz + cd * 0.5), 0.52);
-      pushToChunk(wallF, 'sidewalk', 0, cx, cz);
-      const wallB = new THREE.BoxGeometry(cw, 0.22, 1.05);
-      wallB.translate(cx, -(cz - cd * 0.5), 0.52);
-      pushToChunk(wallB, 'sidewalk', 0, cx, cz);
-    }
-    // Ground-floor commercial podium trim on shops/amenities/towers
-    if (!isSuppressedLandmark && (bm?.shop || bm?.amenity || (h >= 14 && idx % 3 === 0)) && maxX - minX > 5 && maxZ - minZ > 5) {
-      const pw = Math.min(26, (maxX - minX) * 0.88);
-      const pd = Math.min(26, (maxZ - minZ) * 0.88);
-      const podGeo = new THREE.BoxGeometry(pw, pd, 3.2);
-      podGeo.translate(cx, -cz, 1.6);
-      pushToChunk(podGeo, 'podium', 0, cx, cz);
+      const isInst = bm?.school || bm?.university || bm?.college || bm?.hospital;
+      pushToChunk(geo, isInst ? 'brick' : `building_${styleIdx}`, 0, a[0].x, -a[0].y);
+      appendBuildingArchitecture({
+        idx,
+        h,
+        bm,
+        cx,
+        cz,
+        minX,
+        maxX,
+        minZ,
+        maxZ,
+        pushToChunk,
+      });
     }
     const record = {
       idx,
@@ -510,10 +477,15 @@ export function buildCity(scene, data, osmMeta = null) {
     building_5: { mat: mats.buildings[5], cast: true, receive: true },
     building_6: { mat: mats.buildings[6], cast: true, receive: true },
     building_7: { mat: mats.buildings[7], cast: true, receive: true },
-    rooftop: { mat: mats.rooftop, cast: false, receive: true },
+    rooftop: { mat: mats.rooftop, cast: true, receive: true },
     divider: { mat: mats.divider, cast: false, receive: true },
-    waterTank: { mat: mats.waterTank, cast: false, receive: true },
-    podium: { mat: mats.podium, cast: false, receive: true },
+    waterTank: { mat: mats.waterTank, cast: true, receive: true },
+    podium: { mat: mats.podium, cast: true, receive: true },
+    brick: { mat: mats.brick, cast: true, receive: true },
+    aluminum: { mat: mats.aluminum, cast: false, receive: true },
+    wood: { mat: mats.wood, cast: false, receive: true },
+    marble: { mat: mats.marble, cast: false, receive: true },
+    shopGlow: { mat: mats.shopGlow, cast: false, receive: true },
   };
 
   for (const chunk of chunks.values()) {
@@ -587,38 +559,116 @@ export function buildCity(scene, data, osmMeta = null) {
       .slice(0, 4);
   }
 
-  // Instanced roadside trees (filtered so none spawn inside buildings)
+  // Instanced multi-species Indian roadside trees (Neem/Banyan, Ashoka/Palm, Gulmohar)
   const validTrees = treeCandidates.filter((t) => !solid(t.x, t.z)).slice(0, 900);
   if (validTrees.length > 0) {
-    const trunkGeo = new THREE.CylinderGeometry(0.16, 0.25, 2.2, 6);
-    trunkGeo.translate(0, 1.1, 0);
-    const canopyGeo = new THREE.CylinderGeometry(0.55, 1.45, 2.7, 7);
-    canopyGeo.translate(0, 3.25, 0);
-
-    const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, validTrees.length);
-    const canopies = new THREE.InstancedMesh(canopyGeo, mats.treeCanopy, validTrees.length);
-    canopies.castShadow = true;
-
-    const shrubGeo = new THREE.DodecahedronGeometry(0.55, 0);
-    shrubGeo.translate(0, 0.35, 0);
-    const shrubs = new THREE.InstancedMesh(shrubGeo, mats.greenery, Math.min(450, validTrees.length));
+    const shadeTrees = [];
+    const palmTrees = [];
+    const flowerTrees = [];
+    validTrees.forEach((t, idx) => {
+      if (idx % 6 === 2) flowerTrees.push({ ...t, idx });
+      else if (idx % 4 === 1) palmTrees.push({ ...t, idx });
+      else shadeTrees.push({ ...t, idx });
+    });
 
     const dummy = new THREE.Object3D();
-    validTrees.forEach((t, idx) => {
-      dummy.position.set(t.x, 0, t.z);
-      dummy.rotation.y = idx * 1.1;
-      dummy.scale.setScalar(t.scale);
-      dummy.updateMatrix();
-      trunks.setMatrixAt(idx, dummy.matrix);
-      canopies.setMatrixAt(idx, dummy.matrix);
-      if (idx < 450) {
-        dummy.position.set(t.x + 1.4, 0, t.z + 1.1);
-        dummy.scale.setScalar(0.85 + (idx % 3) * 0.2);
+    const col = new THREE.Color();
+
+    // 1. Neem / Banyan Shade Trees (multi-lobed organic crown)
+    if (shadeTrees.length > 0) {
+      const trunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 2.5, 7);
+      trunkGeo.translate(0, 1.25, 0);
+      const lobeA = new THREE.IcosahedronGeometry(1.42, 1);
+      lobeA.scale(1.1, 0.82, 1.1);
+      lobeA.translate(0, 3.25, 0);
+      const lobeB = new THREE.IcosahedronGeometry(1.05, 1);
+      lobeB.translate(0.55, 3.85, 0.35);
+      const canopyGeo = mergeGeometries([lobeA.toNonIndexed(), lobeB.toNonIndexed()], false);
+      const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, shadeTrees.length);
+      const canopies = new THREE.InstancedMesh(canopyGeo, mats.treeCanopy, shadeTrees.length);
+      canopies.castShadow = true;
+      canopies.receiveShadow = true;
+      const shadeColors = [0x3b6e3c, 0x467c44, 0x346236, 0x4d8242];
+      shadeTrees.forEach((t, i) => {
+        dummy.position.set(t.x, 0, t.z);
+        dummy.rotation.y = t.idx * 1.17;
+        dummy.scale.setScalar(t.scale);
         dummy.updateMatrix();
-        shrubs.setMatrixAt(idx, dummy.matrix);
-      }
-    });
-    scene.add(trunks, canopies, shrubs);
+        trunks.setMatrixAt(i, dummy.matrix);
+        canopies.setMatrixAt(i, dummy.matrix);
+        col.setHex(shadeColors[i % shadeColors.length]);
+        canopies.setColorAt(i, col);
+      });
+      if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
+      scene.add(trunks, canopies);
+    }
+
+    // 2. Ashoka / Palm Boulevard Trees (slender tall silhouette)
+    if (palmTrees.length > 0) {
+      const trunkGeo = new THREE.CylinderGeometry(0.11, 0.2, 4.1, 7);
+      trunkGeo.translate(0, 2.05, 0);
+      const tier1 = new THREE.ConeGeometry(1.05, 2.2, 8);
+      tier1.translate(0, 4.0, 0);
+      const tier2 = new THREE.ConeGeometry(0.75, 1.8, 8);
+      tier2.translate(0, 5.1, 0);
+      const canopyGeo = mergeGeometries([tier1.toNonIndexed(), tier2.toNonIndexed()], false);
+      const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, palmTrees.length);
+      const canopies = new THREE.InstancedMesh(canopyGeo, mats.treeCanopy, palmTrees.length);
+      canopies.castShadow = true;
+      const palmColors = [0x2e5e38, 0x376b40, 0x2a5432];
+      palmTrees.forEach((t, i) => {
+        dummy.position.set(t.x, 0, t.z);
+        dummy.rotation.y = t.idx * 0.91;
+        dummy.scale.setScalar(t.scale * 1.05);
+        dummy.updateMatrix();
+        trunks.setMatrixAt(i, dummy.matrix);
+        canopies.setMatrixAt(i, dummy.matrix);
+        col.setHex(palmColors[i % palmColors.length]);
+        canopies.setColorAt(i, col);
+      });
+      if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
+      scene.add(trunks, canopies);
+    }
+
+    // 3. Gulmohar / Flowering Accent Trees
+    if (flowerTrees.length > 0) {
+      const trunkGeo = new THREE.CylinderGeometry(0.15, 0.24, 2.3, 7);
+      trunkGeo.translate(0, 1.15, 0);
+      const crownGeo = new THREE.IcosahedronGeometry(1.55, 1);
+      crownGeo.scale(1.25, 0.62, 1.25);
+      crownGeo.translate(0, 3.05, 0);
+      const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, flowerTrees.length);
+      const canopies = new THREE.InstancedMesh(crownGeo, mats.treeCanopy, flowerTrees.length);
+      canopies.castShadow = true;
+      const flowerColors = [0xb84a2c, 0xc95f32, 0x5c803b, 0xd47438];
+      flowerTrees.forEach((t, i) => {
+        dummy.position.set(t.x, 0, t.z);
+        dummy.rotation.y = t.idx * 1.43;
+        dummy.scale.setScalar(t.scale);
+        dummy.updateMatrix();
+        trunks.setMatrixAt(i, dummy.matrix);
+        canopies.setMatrixAt(i, dummy.matrix);
+        col.setHex(flowerColors[i % flowerColors.length]);
+        canopies.setColorAt(i, col);
+      });
+      if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
+      scene.add(trunks, canopies);
+    }
+
+    const shrubGeo = new THREE.IcosahedronGeometry(0.55, 1);
+    shrubGeo.scale(1.15, 0.78, 1.15);
+    shrubGeo.translate(0, 0.34, 0);
+    const shrubCount = Math.min(450, validTrees.length);
+    const shrubs = new THREE.InstancedMesh(shrubGeo, mats.greenery, shrubCount);
+    for (let idx = 0; idx < shrubCount; idx++) {
+      const t = validTrees[idx];
+      dummy.position.set(t.x + 1.4, 0, t.z + 1.1);
+      dummy.rotation.y = idx * 0.8;
+      dummy.scale.setScalar(0.85 + (idx % 3) * 0.2);
+      dummy.updateMatrix();
+      shrubs.setMatrixAt(idx, dummy.matrix);
+    }
+    scene.add(shrubs);
   }
 
   // Instanced streetlights + concrete foundations

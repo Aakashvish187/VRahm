@@ -223,6 +223,7 @@ export function createTimeOfDayManager({
   function applyBlended(pA, pB, t, weatherState = null) {
     const cloudiness = Math.max(0, Math.min(1, weatherState?.cloudiness || 0));
     const rainIntensity = Math.max(0, Math.min(1, weatherState?.rainIntensity || 0));
+    const fogFactor = Math.max(0, Math.min(1, weatherState?.fogFactor || 0));
 
     cA.setHex(pA.skyHorizon);
     cB.setHex(pB.skyHorizon);
@@ -246,8 +247,10 @@ export function createTimeOfDayManager({
     scene.background.copy(horizonColor);
     if (scene.fog) {
       scene.fog.color.copy(tmpColor);
-      scene.fog.near = THREE.MathUtils.lerp(pA.fogNear, pB.fogNear, t) * (1 - rainIntensity * 0.25);
-      scene.fog.far = THREE.MathUtils.lerp(pA.fogFar, pB.fogFar, t) * (1 - rainIntensity * 0.34);
+      const nearScale = Math.max(0.28, 1 - rainIntensity * 0.25 - fogFactor * 0.55);
+      const farScale = Math.max(0.24, 1 - rainIntensity * 0.34 - fogFactor * 0.62);
+      scene.fog.near = THREE.MathUtils.lerp(pA.fogNear, pB.fogNear, t) * nearScale;
+      scene.fog.far = THREE.MathUtils.lerp(pA.fogFar, pB.fogFar, t) * farScale;
     }
 
     const nightFactor = THREE.MathUtils.lerp(pA.nightFactor, pB.nightFactor, t);
@@ -316,6 +319,9 @@ export function createTimeOfDayManager({
         for (const bm of cityMaterials.buildings) {
           bm.emissiveIntensity = nightFactor * 0.34;
         }
+      }
+      if (cityMaterials.shopGlow) {
+        cityMaterials.shopGlow.emissiveIntensity = 0.1 + nightFactor * 0.85;
       }
     }
 

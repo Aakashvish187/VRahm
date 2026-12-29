@@ -6,6 +6,7 @@ export const WEATHER_MODES = {
     rainIntensity: 0.0,
     cloudiness: 0.0,
     wetness: 0.0,
+    fogFactor: 0.0,
     headlightsRecommended: false,
   },
   cloudy: {
@@ -13,13 +14,23 @@ export const WEATHER_MODES = {
     rainIntensity: 0.0,
     cloudiness: 0.55,
     wetness: 0.0,
+    fogFactor: 0.18,
     headlightsRecommended: false,
+  },
+  fog: {
+    label: 'Morning / City Fog',
+    rainIntensity: 0.0,
+    cloudiness: 0.45,
+    wetness: 0.12,
+    fogFactor: 1.0,
+    headlightsRecommended: true,
   },
   light_rain: {
     label: 'Light Rain',
     rainIntensity: 0.45,
     cloudiness: 0.72,
     wetness: 0.65,
+    fogFactor: 0.35,
     headlightsRecommended: true,
   },
   heavy_rain: {
@@ -27,6 +38,7 @@ export const WEATHER_MODES = {
     rainIntensity: 1.0,
     cloudiness: 0.92,
     wetness: 1.0,
+    fogFactor: 0.62,
     headlightsRecommended: true,
   },
   post_rain: {
@@ -34,6 +46,7 @@ export const WEATHER_MODES = {
     rainIntensity: 0.0,
     cloudiness: 0.35,
     wetness: 0.25,
+    fogFactor: 0.12,
     headlightsRecommended: false,
   },
 };
@@ -55,6 +68,7 @@ export function createWeatherSystem({ scene, cityMaterials = null }) {
     rainIntensity: 0,
     cloudiness: 0,
     wetness: 0,
+    fogFactor: 0,
     headlightsRecommended: false,
   };
 
@@ -116,6 +130,7 @@ export function createWeatherSystem({ scene, cityMaterials = null }) {
     current.rainIntensity = 0;
     current.cloudiness = 0;
     current.wetness = 0;
+    current.fogFactor = 0;
     current.headlightsRecommended = false;
     rainMesh.visible = false;
     rainMesh.count = 0;
@@ -137,7 +152,8 @@ export function createWeatherSystem({ scene, cityMaterials = null }) {
     current.rainIntensity += (t.rainIntensity - current.rainIntensity) * rate;
     current.cloudiness += (t.cloudiness - current.cloudiness) * rate;
     current.wetness += (t.wetness - current.wetness) * rate;
-    current.headlightsRecommended = enabled && (t.headlightsRecommended || current.rainIntensity > 0.25);
+    current.fogFactor += ((t.fogFactor || 0) - current.fogFactor) * rate;
+    current.headlightsRecommended = enabled && (t.headlightsRecommended || current.rainIntensity > 0.25 || current.fogFactor > 0.65);
 
     if (cityMaterials?.setWetFactor) {
       cityMaterials.setWetFactor(current.wetness);

@@ -161,6 +161,21 @@ export function enhanceVehiclePbrMaterials(obj) {
       let result = m;
 
       if (
+        mName.includes('lampu') ||
+        mName.includes('headlight') ||
+        mName.includes('taillight') ||
+        mName.includes('rear_light') ||
+        mName.includes('rear light') ||
+        meshName.includes('lamp')
+      ) {
+        m.roughness = 0.1;
+        m.metalness = 0.08;
+        if ('envMapIntensity' in m) m.envMapIntensity = 1.2;
+        if ('clearcoat' in m) {
+          m.clearcoat = 0.65;
+          m.clearcoatRoughness = 0.06;
+        }
+      } else if (
         mName.includes('glass') ||
         mName.includes('window') ||
         mName.includes('windshield') ||

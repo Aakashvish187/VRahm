@@ -14,6 +14,7 @@ export function createPropertyDiscoveryUI({
   onViewOn3DMap,
   onTourFlat,
   onOpenAccount,
+  onClearHighlight,
 }) {
   const modal = document.getElementById('property-discovery-modal');
   const gridEl = document.getElementById('prop-grid');
@@ -247,10 +248,14 @@ export function createPropertyDiscoveryUI({
       ? `<a href="${b.website}" target="_blank" rel="noopener" style="color:var(--gold)">${b.website}</a>`
       : 'Information not available.';
     const phoneHtml = b.phone ? `<br>Phone: ${b.phone}` : '';
+    const footprintNotice = !record.meta?.name
+      ? '<div style="font-size:11px;color:var(--ivory);background:rgba(201,162,77,0.12);border:1px solid rgba(201,162,77,0.35);padding:6px 8px;border-radius:6px;margin-bottom:6px">Building footprint available — property information not yet provided.</div>'
+      : '';
 
     card.innerHTML = `
       <b>${b.displayName}</b>
       <div style="font-size:11px;color:var(--gold);margin-bottom:6px">OPENSTREETMAP BUILDING DATA &bull; ${b.osmId}</div>
+      ${footprintNotice}
       <div style="font-size:12px;color:var(--ivory-muted)">
         Type: ${b.buildingType}<br>
         Address: ${b.address}<br>
@@ -281,25 +286,36 @@ export function createPropertyDiscoveryUI({
     };
     card.querySelector('#bi-close').onclick = () => {
       card.hidden = true;
+      onClearHighlight?.();
     };
   }
 
   function showDemoProjectCard(proj) {
+    const badgeClass = proj.isDemo ? 'badge-demo' : 'badge-verified';
+    const badgeLabel = proj.isDemo ? 'UNVERIFIED / DEMO' : 'VERIFIED BUILDER LISTING';
+    const hasInterior = Boolean(proj.interiorModelUrl || proj.walkthroughMetaUrl || proj.isDemo);
     card.innerHTML = `
-      <span class="badge-demo">${proj.isDemo ? 'UNVERIFIED / DEMO' : 'VERIFIED BUILDER LISTING'}</span>
+      <span class="${badgeClass}">${badgeLabel}</span>
       <b style="margin-top:4px">${proj.name}</b>
       <p>${proj.configurations} &bull; ${proj.locality}<br>${proj.priceLabel}</p>
       <div class="hud-actions">
-        <button id="pc-details">Full Details</button>
-        <button id="pc-tour" class="secondary">Tour Flat</button>
+        <button id="pc-showcase">3D Showcase</button>
+        <button id="pc-details" class="secondary">Full Details</button>
+        ${hasInterior ? '<button id="pc-tour" class="secondary">Tour Flat</button>' : ''}
         <button id="pc-close" class="secondary">Close</button>
       </div>
     `;
     card.hidden = false;
+    card.querySelector('#pc-showcase').onclick = () => {
+      customerStore?.recordView?.(proj.id);
+      showcase3D.open(proj);
+    };
     card.querySelector('#pc-details').onclick = () => openProjectDetail(proj);
-    card.querySelector('#pc-tour').onclick = () => onTourFlat?.(proj);
+    const tourBtn = card.querySelector('#pc-tour');
+    if (tourBtn) tourBtn.onclick = () => onTourFlat?.(proj);
     card.querySelector('#pc-close').onclick = () => {
       card.hidden = true;
+      onClearHighlight?.();
     };
   }
 

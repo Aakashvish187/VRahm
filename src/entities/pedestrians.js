@@ -36,6 +36,7 @@ export function createPedestrianSystem(scene, paths, solid) {
     head.position.y = 1.48;
     const torso = new THREE.Mesh(torsoGeo, shirtMats[k % shirtMats.length]);
     torso.position.y = 1.05;
+    torso.castShadow = true;
     const legL = new THREE.Mesh(legGeo, pantsMat);
     legL.position.set(0.09, 0.5, 0);
     const legR = new THREE.Mesh(legGeo, pantsMat);
@@ -108,8 +109,9 @@ export function createPedestrianSystem(scene, paths, solid) {
       ped.m.position.set(x, 0.08, z);
       ped.m.rotation.y = Math.atan2(dx, dz);
 
-      // Pause if player car is very close
-      const stopped = dSq < 6.5 * 6.5;
+      // Pause if player car is very close or waiting briefly at street corners
+      const waitingAtCorner = ped.t > 0.94 && ((ped.phase + idx) % 14) < 3.5;
+      const stopped = dSq < 6.5 * 6.5 || waitingAtCorner;
       if (!stopped) {
         ped.phase += dt * 7.5;
         ped.legL.rotation.x = Math.sin(ped.phase) * 0.45;

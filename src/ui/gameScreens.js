@@ -38,6 +38,8 @@ export function createGameScreens({
   onOpenProperties,
   onSelectCamera,
   onTimeOfDayChange,
+  onWeatherChange,
+  onPostEffectsChange,
   onGraphicsChange,
   onReplayTutorial,
   onVehicleSelected,
@@ -299,12 +301,27 @@ export function createGameScreens({
     const s = settingsStore.get();
     document.getElementById('set-graphics').value = s.graphics;
     document.getElementById('set-time-of-day').value = s.timeOfDay || 'afternoon';
+    const wEl = document.getElementById('set-weather');
+    if (wEl) wEl.value = s.weather || 'clear';
+    const fx = s.postEffects || { ao: true, bloom: true, dof: true };
+    const aoEl = document.getElementById('set-fx-ao');
+    if (aoEl) aoEl.checked = fx.ao !== false;
+    const blEl = document.getElementById('set-fx-bloom');
+    if (blEl) blEl.checked = fx.bloom !== false;
+    const dofEl = document.getElementById('set-fx-dof');
+    if (dofEl) dofEl.checked = fx.dof !== false;
     document.getElementById('set-traffic').value = s.traffic;
     document.getElementById('set-camera').value = s.camera;
     document.getElementById('set-skip-intro').checked = s.skipIntro;
     document.getElementById('set-audio-muted').checked = s.audio.muted;
     document.getElementById('set-vol-master').value = s.audio.master;
     document.getElementById('set-vol-engine').value = s.audio.engine;
+    const tEl = document.getElementById('set-vol-traffic');
+    if (tEl) tEl.value = s.audio.traffic ?? 0.45;
+    const eEl = document.getElementById('set-vol-env');
+    if (eEl) eEl.value = s.audio.environment ?? 0.5;
+    const hEl = document.getElementById('set-vol-horn');
+    if (hEl) hEl.value = s.audio.horn ?? 0.75;
     document.getElementById('set-vol-music').value = s.audio.music;
     document.getElementById('set-vol-effects').value = s.audio.effects;
   }
@@ -321,6 +338,25 @@ export function createGameScreens({
     settingsStore.update({ timeOfDay: e.target.value });
     onTimeOfDayChange?.(e.target.value);
   };
+  const weatherEl = document.getElementById('set-weather');
+  if (weatherEl) {
+    weatherEl.onchange = (e) => {
+      settingsStore.update({ weather: e.target.value });
+      onWeatherChange?.(e.target.value);
+    };
+  }
+  const updateFx = (key, checked) => {
+    const prev = settingsStore.get().postEffects || { ao: true, bloom: true, dof: true };
+    const next = { ...prev, [key]: checked };
+    settingsStore.update({ postEffects: next });
+    onPostEffectsChange?.(next);
+  };
+  const aoEl = document.getElementById('set-fx-ao');
+  if (aoEl) aoEl.onchange = (e) => updateFx('ao', e.target.checked);
+  const bloomEl = document.getElementById('set-fx-bloom');
+  if (bloomEl) bloomEl.onchange = (e) => updateFx('bloom', e.target.checked);
+  const dofEl = document.getElementById('set-fx-dof');
+  if (dofEl) dofEl.onchange = (e) => updateFx('dof', e.target.checked);
   document.getElementById('set-traffic').onchange = (e) => {
     settingsStore.update({ traffic: e.target.value });
     traffic.setDensity(e.target.value);
@@ -341,14 +377,54 @@ export function createGameScreens({
   };
   document.getElementById('set-vol-engine').oninput = (e) => {
     settingsStore.updateAudio({ engine: parseFloat(e.target.value) });
+    audio.applyVolumes();
   };
+  const trafficVolEl = document.getElementById('set-vol-traffic');
+  if (trafficVolEl) {
+    trafficVolEl.oninput = (e) => {
+      settingsStore.updateAudio({ traffic: parseFloat(e.target.value) });
+      audio.applyVolumes();
+    };
+  }
+  const envVolEl = document.getElementById('set-vol-env');
+  if (envVolEl) {
+    envVolEl.oninput = (e) => {
+      settingsStore.updateAudio({ environment: parseFloat(e.target.value) });
+      audio.applyVolumes();
+    };
+  }
+  const hornVolEl = document.getElementById('set-vol-horn');
+  if (hornVolEl) {
+    hornVolEl.oninput = (e) => {
+      settingsStore.updateAudio({ horn: parseFloat(e.target.value) });
+      audio.applyVolumes();
+    };
+  }
   document.getElementById('set-vol-music').oninput = (e) => {
     settingsStore.updateAudio({ music: parseFloat(e.target.value) });
     audio.applyVolumes();
   };
   document.getElementById('set-vol-effects').oninput = (e) => {
     settingsStore.updateAudio({ effects: parseFloat(e.target.value) });
+    audio.applyVolumes();
   };
+  const resetAudioBtn = document.getElementById('btn-reset-audio');
+  if (resetAudioBtn) {
+    resetAudioBtn.onclick = () => {
+      settingsStore.updateAudio({
+        muted: false,
+        master: 0.75,
+        engine: 0.65,
+        traffic: 0.45,
+        environment: 0.5,
+        horn: 0.75,
+        music: 0.35,
+        effects: 0.8,
+      });
+      syncFromStore();
+      audio.applyVolumes();
+    };
+  }
 
   // Home screen button wiring
   document.getElementById('home-start-game').onclick = () => {

@@ -77,6 +77,8 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
   let heaveVel = 0;
   let smoothThrottle = 0;
   let collisionCooldown = 0;
+  const FIXED_DT = 1 / 60;
+  let physicsAccum = 0;
 
   const state = {
     x: startPos.x,
@@ -123,8 +125,18 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
   function setAutoGear(prnd) {
     const next = String(prnd || 'D').toUpperCase();
     if (!['P', 'R', 'N', 'D'].includes(next)) return false;
-    // Prevent unsafe transition into Reverse or Park while moving forward > 4 km/h
-    if ((next === 'R' || next === 'P') && state.forwardSpeed > 1.2) return false;
+    // Prevent unsafe transition into Reverse or Park only at higher forward speed (> 12 km/h)
+    if ((next === 'R' || next === 'P') && state.forwardSpeed > 3.3) return false;
+    if ((next === 'R' || next === 'P') && state.forwardSpeed > 0) {
+      state.vx *= 0.1;
+      state.vz *= 0.1;
+      state.forwardSpeed = 0;
+    }
+    if (next === 'D' && state.forwardSpeed < 0 && Math.abs(state.forwardSpeed) < 3.3) {
+      state.vx *= 0.1;
+      state.vz *= 0.1;
+      state.forwardSpeed = 0;
+    }
     autoGearLock = next;
     return true;
   }
@@ -256,7 +268,24 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     return null;
   }
 
-  function step(dt, input, solid, trafficList) {
+  function step(rawDt, input, solid, trafficList) {
+    const clampedDt = Math.max(0, Math.min(0.05, rawDt || FIXED_DT));
+    physicsAccum += clampedDt;
+    let steps = 0;
+    let lastOut = null;
+    while (physicsAccum >= FIXED_DT && steps < 4) {
+      lastOut = stepFixed(FIXED_DT, input, solid, trafficList);
+      physicsAccum -= FIXED_DT;
+      steps++;
+    }
+    if (!lastOut) {
+      lastOut = stepFixed(clampedDt, input, solid, trafficList);
+      physicsAccum = 0;
+    }
+    return lastOut;
+  }
+
+  function stepFixed(dt, input, solid, trafficList) {
     const rawThrottle = Math.max(0, input.go);
     smoothThrottle += (rawThrottle - smoothThrottle) * Math.min(1, 11.5 * dt);
     const throttle = rawThrottle > 0 ? smoothThrottle : 0;
@@ -538,7 +567,10 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     state.heave = Math.max(-0.08, Math.min(0.08, state.heave + heaveVel * dt + surfaceBump * 0.35));
 
     // Gear label & physical RPM from wheel speed + gear ratio + final drive
-    if (state.gearIndex === -1) {
+    if (state.parkedGear) {
+      state.gear = 'P';
+      state.rpm = (profile.idleRpm || 850) + throttle * 1600;
+    } else if (state.gearIndex === -1) {
       state.gear = 'R';
       const wheelRpm = (speedAbs / (2 * Math.PI * profile.wheelRadius)) * 60;
       state.rpm = Math.min(profile.maxRpm, (profile.idleRpm || 850) + wheelRpm * ratios[0] * profile.finalDrive * 0.65);
@@ -586,6 +618,26 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     state.y = y;
   }
 
+  function getDebugState() {
+    return {
+      vx: Number(state.vx.toFixed(3)),
+      vz: Number(state.vz.toFixed(3)),
+      forwardSpeed: Number(state.forwardSpeed.toFixed(3)),
+      speedKmh: Math.round(Math.abs(state.forwardSpeed) * 3.6),
+      gear: state.gear,
+      transmissionMode,
+      steerAngle: Number(state.steerAngle.toFixed(4)),
+      collided: state.collided,
+      collidedType: state.collidedType,
+      surfaceType: state.surfaceType,
+      groundElevation: Number((state.y || 0).toFixed(3)),
+      heave: Number(state.heave.toFixed(4)),
+      pitch: Number(state.pitch.toFixed(4)),
+      roll: Number(state.roll.toFixed(4)),
+      fixedDt: FIXED_DT,
+    };
+  }
+
   return {
     profile,
     state,
@@ -601,5 +653,6 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     shiftUp,
     shiftDown,
     setElevation,
+    getDebugState,
   };
 }

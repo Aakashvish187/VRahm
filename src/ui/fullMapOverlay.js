@@ -1,6 +1,6 @@
 import { Map as MapLibreMap, Marker as MapLibreMarker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-import { ORIGIN_LAT, ORIGIN_LNG, latLngToLocal, localToLatLng } from '../geo/coords.js';
+import { ORIGIN_LAT, ORIGIN_LNG, latLngToLocal, localToLatLng, formatLatLng } from '../geo/coords.js';
 import { AHMEDABAD_LANDMARKS } from '../data/ahmedabadZones.js';
 import { escapeHtml } from '../utils/sanitize.js';
 
@@ -181,12 +181,17 @@ export function createFullMapOverlay({
   function showCard(info) {
     if (!cardEl) return;
     cardEl.hidden = false;
+    const coordLine = Number.isFinite(info.lat) && Number.isFinite(info.lng)
+      ? `<div class="fmap-card-sub" style="opacity:0.78">${escapeHtml(formatLatLng(info.lat, info.lng))}</div>`
+      : '';
+    const hasActiveRoute = Boolean(routePlanner?.getActiveDestination?.());
     cardEl.innerHTML = `
       <div class="fmap-card-head">
         <div>
           <span class="fmap-card-badge">${escapeHtml(info.badge)}</span>
           <h4>${escapeHtml(info.title)}</h4>
           <div class="fmap-card-sub">${escapeHtml(info.subtitle)}</div>
+          ${coordLine}
           ${info.price ? `<div class="fmap-card-price">${escapeHtml(info.price)}</div>` : ''}
         </div>
         <button id="fmap-card-x" class="mini-btn" aria-label="Close">✕</button>
@@ -194,6 +199,7 @@ export function createFullMapOverlay({
       ${info.photo ? `<img class="fmap-card-img" src="${escapeHtml(info.photo)}" alt="${escapeHtml(info.title)}">` : ''}
       <div class="fmap-card-actions">
         ${info.property ? `<button id="fmap-btn-view" class="secondary">VIEW PROPERTY</button>` : ''}
+        ${hasActiveRoute ? `<button id="fmap-btn-cancel-nav" class="secondary">CANCEL ROUTE</button>` : ''}
         <button id="fmap-btn-nav" ${info.playable === false ? 'disabled' : ''}>
           ${info.playable === false ? 'OUTSIDE 3D BOUNDS' : 'NAVIGATE HERE'}
         </button>
@@ -203,6 +209,14 @@ export function createFullMapOverlay({
     cardEl.querySelector('#fmap-card-x').onclick = () => {
       cardEl.hidden = true;
     };
+    const cancelBtn = cardEl.querySelector('#fmap-btn-cancel-nav');
+    if (cancelBtn) {
+      cancelBtn.onclick = () => {
+        routePlanner?.clearRoute?.();
+        drawRoute([]);
+        cardEl.hidden = true;
+      };
+    }
     const navBtn = cardEl.querySelector('#fmap-btn-nav');
     if (navBtn && info.playable !== false) {
       navBtn.onclick = () => {

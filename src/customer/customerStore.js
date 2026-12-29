@@ -198,13 +198,22 @@ export function createCustomerStore() {
     }
   }
 
-  function updateProfile({ fullName, phone, avatarUrl, preferredLocalities }) {
+  function updateProfile({
+    fullName,
+    phone,
+    avatarUrl,
+    preferredLocalities,
+    preferredPropertyType,
+    budgetPreference,
+  }) {
     if (!session) return { ok: false, message: 'Please log in first.' };
     session = {
       ...session,
       fullName: fullName ?? session.fullName,
       phone: phone ?? session.phone,
       avatarUrl: avatarUrl ?? session.avatarUrl,
+      preferredPropertyType: preferredPropertyType ?? session.preferredPropertyType ?? '',
+      budgetPreference: budgetPreference ?? session.budgetPreference ?? '',
       preferredLocalities: Array.isArray(preferredLocalities)
         ? preferredLocalities
         : session.preferredLocalities || [],
@@ -289,16 +298,29 @@ export function createCustomerStore() {
     writeJson(KEYS.COMPARE, []);
   }
 
-  // Recently Viewed
+  // Recently Viewed (stores { id, viewedAt } while keeping getRecentIds() backward-compatible)
   function recordView(propertyId) {
     if (!propertyId) return;
-    const ids = readJson(KEYS.RECENT, []).filter((id) => id !== propertyId);
-    ids.unshift(propertyId);
-    writeJson(KEYS.RECENT, ids.slice(0, 8));
+    const raw = readJson(KEYS.RECENT, []);
+    const normalized = raw
+      .map((item) => (typeof item === 'string' ? { id: item, viewedAt: null } : item))
+      .filter((item) => item && item.id && item.id !== propertyId);
+    normalized.unshift({ id: propertyId, viewedAt: new Date().toISOString() });
+    writeJson(KEYS.RECENT, normalized.slice(0, 12));
+  }
+
+  function getRecentEntries() {
+    return readJson(KEYS.RECENT, []).map((item) =>
+      typeof item === 'string' ? { id: item, viewedAt: null } : item
+    );
   }
 
   function getRecentIds() {
-    return readJson(KEYS.RECENT, []);
+    return getRecentEntries().map((item) => item.id);
+  }
+
+  function clearRecent() {
+    writeJson(KEYS.RECENT, []);
   }
 
   // Site Visit Bookings
@@ -391,6 +413,20 @@ export function createCustomerStore() {
     return { ok: true, visit: all[idx] };
   }
 
+  function cancelSiteVisit(visitId) {
+    if (!session) return { ok: false, message: 'Log in to manage your site visits.' };
+    const all = readJson(KEYS.VISITS, []);
+    const idx = all.findIndex((v) => v.id === visitId && v.customerId === session.userId);
+    if (idx === -1) return { ok: false, message: 'Site visit request not found.' };
+    if (!['pending', 'rescheduled'].includes(all[idx].status)) {
+      return { ok: false, message: 'Only pending or rescheduled visits can be cancelled.' };
+    }
+    all[idx].status = 'cancelled';
+    all[idx].builderNote = 'Cancelled by customer';
+    writeJson(KEYS.VISITS, all);
+    return { ok: true, visit: all[idx] };
+  }
+
   function listMyEnquiries() {
     const all = readJson(KEYS.ENQUIRIES, []);
     if (!session) return [];
@@ -456,9 +492,12 @@ export function createCustomerStore() {
     clearCompare,
     recordView,
     getRecentIds,
+    getRecentEntries,
+    clearRecent,
     listMySiteVisits,
     submitSiteVisit,
     updateSiteVisitStatus,
+    cancelSiteVisit,
     listMyEnquiries,
     setNotificationConsent,
     pushNotification,

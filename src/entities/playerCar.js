@@ -154,6 +154,7 @@ export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColo
     shiftDown: () => physics.shiftDown(),
     setElevation: (y) => physics.setElevation(y),
     setParticleQuality: (mode) => particles.setQualityMode(mode),
+    getDebugState: () => physics.getDebugState(),
     bounceBack: () => physics.bounceBack(),
     reset: () => physics.resetToRoad(),
     teleport: (x, z) => {

@@ -8,7 +8,7 @@
  * - Turn / hazard indicator relay clicks
  * - Collision & vehicle reset sounds
  */
-export function createVehicleAudio(ctx, engineBus, effectsBus) {
+export function createVehicleAudio(ctx, engineBus, effectsBus, hornBus = effectsBus) {
   // 2-oscillator layered engine synth
   const oscLow = ctx.createOscillator();
   const oscMid = ctx.createOscillator();
@@ -53,10 +53,10 @@ export function createVehicleAudio(ctx, engineBus, effectsBus) {
   tireGain.connect(effectsBus);
   tireSource.start();
 
-  // Dual-tone Indian car horn
+  // Dual-tone Indian car horn routed to hornBus
   const hornGain = ctx.createGain();
   hornGain.gain.value = 0;
-  hornGain.connect(effectsBus);
+  hornGain.connect(hornBus);
   const h1 = ctx.createOscillator();
   const h2 = ctx.createOscillator();
   h1.type = 'triangle';
@@ -68,9 +68,33 @@ export function createVehicleAudio(ctx, engineBus, effectsBus) {
   h1.start();
   h2.start();
 
+  // Road-surface rolling noise (asphalt / wet hiss / dirt rumble)
+  const roadBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+  const roadCh = roadBuf.getChannelData(0);
+  let lp = 0;
+  for (let i = 0; i < roadCh.length; i++) {
+    const w = Math.random() * 2 - 1;
+    lp = lp * 0.85 + w * 0.15;
+    roadCh[i] = lp;
+  }
+  const roadSrc = ctx.createBufferSource();
+  roadSrc.buffer = roadBuf;
+  roadSrc.loop = true;
+  const roadFilter = ctx.createBiquadFilter();
+  roadFilter.type = 'bandpass';
+  roadFilter.frequency.value = 260;
+  const roadGain = ctx.createGain();
+  roadGain.gain.value = 0;
+  roadSrc.connect(roadFilter);
+  roadFilter.connect(roadGain);
+  roadGain.connect(effectsBus);
+  roadSrc.start();
+
   let lastGear = 'N';
   let indicatorMode = null;
   let indicatorTimer = null;
+  let lastReverseBeepMs = 0;
+  let lastBumpMs = 0;
 
   function playClick(freq = 900, dur = 0.025, vol = 0.09) {
     const osc = ctx.createOscillator();
@@ -115,6 +139,7 @@ export function createVehicleAudio(ctx, engineBus, effectsBus) {
     if (!active) {
       engineGain.gain.setTargetAtTime(0, t, 0.06);
       tireGain.gain.setTargetAtTime(0, t, 0.05);
+      roadGain.gain.setTargetAtTime(0, t, 0.06);
       return;
     }
 
@@ -143,10 +168,38 @@ export function createVehicleAudio(ctx, engineBus, effectsBus) {
       Boolean(vehicleState.drifting);
     const tireVol = skidding ? Math.min(0.11, (speed / 85) * 0.11) : 0;
     tireGain.gain.setTargetAtTime(tireVol, t, 0.04);
+
+    // Road-surface contact rolling noise (asphalt / wet_asphalt / dirt / rough)
+    const surf = vehicleState.surfaceType || 'asphalt';
+    const speedNorm = Math.min(1, speed / 120);
+    const roadFreq = surf === 'wet_asphalt' ? 920 : surf === 'dirt' || surf === 'rough' ? 190 : 320;
+    const roadVol = speed > 3 ? (0.012 + speedNorm * (surf === 'wet_asphalt' ? 0.055 : surf === 'dirt' || surf === 'rough' ? 0.065 : 0.032)) : 0;
+    roadFilter.frequency.setTargetAtTime(roadFreq + speedNorm * 240, t, 0.08);
+    roadGain.gain.setTargetAtTime(roadVol, t, 0.08);
+
+    // Subtle suspension bump thump
+    const nowMs = t * 1000;
+    if (Math.abs(vehicleState.heave || 0) > 0.025 && speed > 5 && nowMs - lastBumpMs > 280) {
+      lastBumpMs = nowMs;
+      playClick(95, 0.06, 0.06);
+    }
+
+    // Reverse warning chime (gentle 880 Hz pulse every 0.9s while reversing)
+    if (vehicleState.reversing && speed > 1.5 && nowMs - lastReverseBeepMs > 900) {
+      lastReverseBeepMs = nowMs;
+      playClick(880, 0.1, 0.045);
+    }
   }
 
-  function setHorn(active) {
-    hornGain.gain.setTargetAtTime(active ? 0.14 : 0, ctx.currentTime, 0.02);
+  function setHorn(active, vehicleId = 'hatchback') {
+    const t = ctx.currentTime;
+    if (active) {
+      const isHeavy = vehicleId === 'defender' || vehicleId === 'suv';
+      const isLight = vehicleId === 'auto' || vehicleId === 'motorcycle';
+      h1.frequency.setValueAtTime(isHeavy ? 340 : isLight ? 520 : 415, t);
+      h2.frequency.setValueAtTime(isHeavy ? 425 : isLight ? 640 : 520, t);
+    }
+    hornGain.gain.setTargetAtTime(active ? 0.14 : 0, t, 0.02);
   }
 
   function setIndicator(mode) {

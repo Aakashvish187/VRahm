@@ -129,9 +129,27 @@ export function createCustomerAccountUI({
       return;
     }
 
-    const recentIds = customerStore.getRecentIds();
-    const recentProps = propertyStore.getAll().filter((p) => recentIds.includes(p.id));
+    const recentEntries = customerStore.getRecentEntries ? customerStore.getRecentEntries() : [];
+    const allProps = propertyStore.getAll();
+    const recentProps = recentEntries
+      .map((entry) => {
+        const prop = allProps.find((p) => p.id === entry.id);
+        return prop ? { ...prop, viewedAt: entry.viewedAt } : null;
+      })
+      .filter(Boolean);
+    const savedCount = customerStore.getSavedIds().length;
+    const enquiryCount = customerStore.listMyEnquiries().length;
+    const upcomingVisits = customerStore
+      .listMySiteVisits()
+      .filter((v) => ['pending', 'accepted', 'rescheduled'].includes(v.status)).length;
     bodyEl.innerHTML = `
+      <div class="detail-grid" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px">
+        <div style="padding:8px;border:1px solid var(--border-subtle);border-radius:8px;text-align:center"><b style="color:var(--gold);font-size:16px">${savedCount}</b><div style="font-size:11px;color:var(--ivory-muted)">Saved</div></div>
+        <div style="padding:8px;border:1px solid var(--border-subtle);border-radius:8px;text-align:center"><b style="color:var(--gold);font-size:16px">${recentProps.length}</b><div style="font-size:11px;color:var(--ivory-muted)">Recently Viewed</div></div>
+        <div style="padding:8px;border:1px solid var(--border-subtle);border-radius:8px;text-align:center"><b style="color:var(--gold);font-size:16px">${enquiryCount}</b><div style="font-size:11px;color:var(--ivory-muted)">Active Enquiries</div></div>
+        <div style="padding:8px;border:1px solid var(--border-subtle);border-radius:8px;text-align:center"><b style="color:var(--gold);font-size:16px">${upcomingVisits}</b><div style="font-size:11px;color:var(--ivory-muted)">Upcoming Visits</div></div>
+      </div>
+
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
         <div style="display:flex;align-items:center;gap:10px">
           <img src="${sess.avatarUrl || 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" rx="24" fill="#1f4d3a"/><text x="24" y="30" text-anchor="middle" fill="#c9a24d" font-size="20" font-family="sans-serif">VA</text></svg>')}" alt="Avatar" style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:1px solid var(--gold)">
@@ -145,16 +163,26 @@ export function createCustomerAccountUI({
 
       <form id="cust-profile-form" class="enquiry-form">
         <input name="fullName" type="text" value="${sess.fullName || ''}" placeholder="Full Name" required>
-        <input name="phone" type="tel" value="${sess.phone || ''}" placeholder="Phone Number">
+        <input name="phone" type="tel" value="${sess.phone || ''}" placeholder="Phone Number (optional)">
         <input name="avatarUrl" type="url" value="${sess.avatarUrl || ''}" placeholder="Profile Photo URL (optional)">
+        <select name="preferredPropertyType">
+          <option value="" ${!sess.preferredPropertyType ? 'selected' : ''}>Preferred Property Type (Any)</option>
+          <option value="Residential Apartments" ${sess.preferredPropertyType === 'Residential Apartments' ? 'selected' : ''}>Residential Apartments</option>
+          <option value="Villas" ${sess.preferredPropertyType === 'Villas' ? 'selected' : ''}>Villas</option>
+          <option value="Commercial Offices" ${sess.preferredPropertyType === 'Commercial Offices' ? 'selected' : ''}>Commercial Offices</option>
+        </select>
+        <input name="budgetPreference" type="text" value="${sess.budgetPreference || ''}" placeholder="Budget Preference (optional, e.g. 1 Cr - 2 Cr)">
         <input name="localities" type="text" value="${(sess.preferredLocalities || []).join(', ')}" placeholder="Preferred Ahmedabad Localities (comma separated)">
         <button type="submit">Save Profile</button>
       </form>
       <div id="cust-profile-msg" style="font-size:12px;color:var(--gold);margin-top:6px"></div>
 
-      <h4 style="margin:12px 0 6px">Recently Viewed Properties (${recentProps.length})</h4>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin:12px 0 6px">
+        <h4 style="margin:0">Recently Viewed Properties (${recentProps.length})</h4>
+        ${recentProps.length ? '<button id="cust-clear-recent" class="secondary" style="font-size:11px;padding:4px 8px">Clear History</button>' : ''}
+      </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${recentProps.length ? recentProps.map((p) => `<button class="secondary" data-open-recent="${p.id}" style="font-size:11px;padding:5px 9px">${p.name} (${p.locality})</button>`).join('') : '<span style="font-size:12px;color:var(--ivory-muted)">No recently viewed properties yet.</span>'}
+        ${recentProps.length ? recentProps.map((p) => `<button class="secondary" data-open-recent="${p.id}" style="font-size:11px;padding:5px 9px">${p.name} (${p.locality})${p.viewedAt ? ` • ${new Date(p.viewedAt).toLocaleDateString('en-IN')}` : ''}</button>`).join('') : '<span style="font-size:12px;color:var(--ivory-muted)">No recently viewed properties yet.</span>'}
       </div>
     `;
 
@@ -162,6 +190,13 @@ export function createCustomerAccountUI({
       customerStore.logout();
       render();
     };
+    const clearRecentBtn = bodyEl.querySelector('#cust-clear-recent');
+    if (clearRecentBtn) {
+      clearRecentBtn.onclick = () => {
+        customerStore.clearRecent?.();
+        render();
+      };
+    }
     bodyEl.querySelector('#cust-profile-form').onsubmit = (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -173,6 +208,8 @@ export function createCustomerAccountUI({
         fullName: fd.get('fullName'),
         phone: fd.get('phone'),
         avatarUrl: fd.get('avatarUrl'),
+        preferredPropertyType: fd.get('preferredPropertyType'),
+        budgetPreference: fd.get('budgetPreference'),
         preferredLocalities: locs,
       });
       bodyEl.querySelector('#cust-profile-msg').textContent = 'Profile updated.';
@@ -261,6 +298,8 @@ export function createCustomerAccountUI({
       ['Locality', (p) => p.locality || 'Not provided'],
       ['Property Type', (p) => p.category || 'Not provided'],
       ['Builder', (p) => p.builderName || 'Not provided'],
+      ['Price Range', (p) => p.priceLabel || 'Not provided'],
+      ['Configuration', (p) => p.configurations || 'Not provided'],
       ['Project Status', (p) => p.status || 'Not provided'],
       ['Amenities', (p) => (Array.isArray(p.amenities) && p.amenities.length ? p.amenities.join(', ') : 'Not provided')],
       ['Floor Plans', (p) => (Array.isArray(p.floorPlans) && p.floorPlans.length ? `${p.floorPlans.length} uploaded` : 'Not provided')],
@@ -326,7 +365,7 @@ export function createCustomerAccountUI({
 
       <h4 style="margin:10px 0 6px">Site Visit Requests (${visits.length})</h4>
       <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px">
-        ${visits.length ? visits.map((v) => `<div style="padding:8px;border:1px solid var(--border-subtle);border-radius:8px;font-size:12px"><b>${v.projectName}</b> &bull; ${v.preferredDate} at ${v.preferredTime} &bull; <span style="color:var(--gold);text-transform:uppercase">${v.status}</span><br><span style="color:var(--ivory-muted)">${v.builderNote || ''}</span></div>`).join('') : '<span style="font-size:12px;color:var(--ivory-muted)">No site visit requests yet.</span>'}
+        ${visits.length ? visits.map((v) => `<div style="padding:8px;border:1px solid var(--border-subtle);border-radius:8px;font-size:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${v.projectName}</b> &bull; ${v.preferredDate} at ${v.preferredTime} IST &bull; <span style="color:var(--gold);text-transform:uppercase">${v.status}</span><br><span style="color:var(--ivory-muted)">${v.builderNote || ''}</span></div>${['pending', 'rescheduled'].includes(v.status) ? `<button class="secondary" data-cancel-visit="${v.id}" style="font-size:11px;padding:4px 8px">Cancel</button>` : ''}</div>`).join('') : '<span style="font-size:12px;color:var(--ivory-muted)">No site visit requests yet.</span>'}
       </div>
 
       <h4 style="margin:10px 0 6px">Enquiry History (${enquiries.length})</h4>
@@ -355,6 +394,12 @@ export function createCustomerAccountUI({
         : res.message;
       if (res.ok) renderEnquiriesTab();
     };
+    bodyEl.querySelectorAll('[data-cancel-visit]').forEach((btn) => {
+      btn.onclick = () => {
+        customerStore.cancelSiteVisit?.(btn.dataset.cancelVisit);
+        renderEnquiriesTab();
+      };
+    });
   }
 
   function renderNotificationsTab() {

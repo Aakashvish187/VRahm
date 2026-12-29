@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>VRAHM — Admin Control Center</title>
+</head>
+<body>
+  <div id="adm-env-banner" class="adm-banner">
+    <span id="adm-env-text">Checking Supabase configuration...</span>
+    <div class="adm-banner-actions">
+      <a href="/portal.html" class="adm-btn secondary">Builder Portal</a>
+      <a href="/" class="adm-btn secondary">3D City</a>
+    </div>
+  </div>
+
+  <!-- Admin Auth View -->
+  <div id="adm-auth-view" class="adm-auth-wrap">
+    <div class="adm-panel">
+      <div class="adm-badge">VRAHM &bull; ADMIN CONTROL CENTER</div>
+      <h2 style="margin:8px 0 4px">Authorized Staff Sign In</h2>
+      <p class="adm-muted" style="margin:0 0 14px">Customer and builder accounts are blocked from administrative operations.</p>
+      <form id="adm-login-form" class="adm-form">
+        <label>Admin Email <input name="email" type="email" required></label>
+        <label>Password <input name="password" type="password" required></label>
+        <button type="submit" class="adm-btn">Sign In to Admin Center</button>
+      </form>
+      <div id="adm-dev-quick" hidden style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+        <div class="adm-muted" style="margin-bottom:8px">Development Preview (Supabase unconfigured):</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <select id="adm-dev-role" class="adm-select">
+            <option value="super_admin">Super Admin</option>
+            <option value="platform_admin">Platform Admin</option>
+            <option value="verification_admin">Verification Admin</option>
+            <option value="content_moderator">Content Moderator</option>
+            <option value="city_data_manager">City Data Manager</option>
+            <option value="support_admin">Support Admin</option>
+          </select>
+          <button id="adm-dev-btn" type="button" class="adm-btn secondary">Enter Dev Preview</button>
+        </div>
+      </div>
+      <div id="adm-auth-msg" class="adm-msg"></div>
+    </div>
+  </div>
+
+  <!-- Admin Dashboard Shell -->
+  <div id="adm-shell" class="adm-shell" hidden>
+    <aside class="adm-sidebar">
+      <div class="adm-badge">VRAHM ADMIN</div>
+      <div id="adm-user-info" class="adm-muted" style="margin:8px 0 14px"></div>
+      <nav class="adm-nav">
+        <button class="adm-nav-btn active" data-sec="overview">Overview</button>
+        <button class="adm-nav-btn" data-sec="builders">Builder Verification</button>
+        <button class="adm-nav-btn" data-sec="properties">Property Moderation</button>
+        <button class="adm-nav-btn" data-sec="city">City Data Management</button>
+        <button class="adm-nav-btn" data-sec="reports">Reports &amp; Moderation</button>
+        <button class="adm-nav-btn" data-sec="users">Users &amp; Roles</button>
+        <button class="adm-nav-btn" data-sec="audit">Audit History</button>
+        <button class="adm-nav-btn" data-sec="analytics">Platform Analytics</button>
+        <button class="adm-nav-btn" data-sec="health">Support &amp; Health</button>
+        <button class="adm-nav-btn" data-sec="settings">Admin Settings</button>
+      </nav>
+      <button id="adm-logout" class="adm-btn danger" style="margin-top:auto">Sign Out</button>
+    </aside>
+
+    <main class="adm-main">
+      <div id="adm-toast" class="adm-toast" hidden></div>
+      <div id="adm-content"></div>
+    </main>
+  </div>
+
+  <script type="module" src="/src/admin/adminApp.js"></script>
+</body>
+</html>

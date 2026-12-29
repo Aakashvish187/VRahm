@@ -90,17 +90,25 @@ export function createRoutePlanner(scene, paths, nodes, poiData = [], flyover = 
     }
   }
 
-  function findNearestNodeKey(x, z) {
+  function findNearestNodeKey(x, z, y = 0) {
+    const preferElevated = y > 2.2;
     let bestKey = null;
     let bestDistSq = Infinity;
+    let fallbackKey = null;
+    let fallbackDistSq = Infinity;
     for (const [key, pt] of nodeCoords.entries()) {
       const dSq = (pt.x - x) ** 2 + (pt.z - z) ** 2;
-      if (dSq < bestDistSq) {
+      if (dSq < fallbackDistSq) {
+        fallbackDistSq = dSq;
+        fallbackKey = key;
+      }
+      const isElevated = (pt.layer || 0) > 0;
+      if (isElevated === preferElevated && dSq < bestDistSq) {
         bestDistSq = dSq;
         bestKey = key;
       }
     }
-    return bestKey;
+    return bestKey && bestDistSq <= 90 * 90 ? bestKey : fallbackKey;
   }
 
   function runDijkstra(startKey, endKey, graph) {
@@ -154,8 +162,8 @@ export function createRoutePlanner(scene, paths, nodes, poiData = [], flyover = 
   }
 
   function shortestPath(startPos, endPos) {
-    const startKey = findNearestNodeKey(startPos.x, startPos.z);
-    const endKey = findNearestNodeKey(endPos.x, endPos.z);
+    const startKey = findNearestNodeKey(startPos.x, startPos.z, startPos.y || 0);
+    const endKey = findNearestNodeKey(endPos.x, endPos.z, endPos.y || 0);
     if (!startKey || !endKey) return [];
     const strict = runDijkstra(startKey, endKey, adj);
     if (strict.length >= 2) return strict;
@@ -290,6 +298,38 @@ export function createRoutePlanner(scene, paths, nodes, poiData = [], flyover = 
     };
   }
 
+  function recalculate(startPos) {
+    if (!activeDestination) {
+      return { ok: false, playable: false, reason: 'No active destination.' };
+    }
+    const nextPoints = shortestPath(startPos, activeDestination);
+    if (!nextPoints || nextPoints.length < 2) {
+      // Retain last valid route if recalculation fails
+      return {
+        ok: false,
+        playable: false,
+        reason: 'Unable to recalculate route from current position; retaining previous route.',
+      };
+    }
+    activePoints = nextPoints;
+    lastTrimIdx = 0;
+    buildRouteRibbon(activePoints);
+    worldArrows.update(activePoints, 0, performance.now() * 0.001);
+    const distanceMeters = computeTotalLength(activePoints);
+    const latLngPoints = activePoints.map((pt) => {
+      const ll = localToLatLng(pt.x, pt.z);
+      return { lat: ll.lat, lng: ll.lng };
+    });
+    return {
+      ok: true,
+      playable: true,
+      destination: activeDestination,
+      distanceMeters: Math.round(distanceMeters),
+      etaMinutes: Math.max(1, Math.round(distanceMeters / 500)),
+      latLngPoints,
+    };
+  }
+
   function clearRoute() {
     if (routeRibbon) {
       scene.remove(routeRibbon);
@@ -316,29 +356,47 @@ export function createRoutePlanner(scene, paths, nodes, poiData = [], flyover = 
     return total;
   }
 
+  function pointToSegmentDistSq(px, pz, ax, az, bx, bz) {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const lenSq = dx * dx + dz * dz;
+    if (lenSq < 0.0001) return (px - ax) ** 2 + (pz - az) ** 2;
+    const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / lenSq));
+    const cx = ax + t * dx;
+    const cz = az + t * dz;
+    return (px - cx) ** 2 + (pz - cz) ** 2;
+  }
+
   function getProgress(playerPos, playerAngle = 0) {
     if (!activeDestination) return null;
     const endPt = beaconGroup.position;
     const dist = Math.hypot(endPt.x - playerPos.x, endPt.z - playerPos.z);
 
-    // Find closest vertex on active route for next-turn & off-route detection
+    // Find closest segment on active route for accurate off-route & turn tracking
     let closestIdx = 0;
     let closestDistSq = Infinity;
-    for (let i = 0; i < activePoints.length; i++) {
-      const dSq = (activePoints[i].x - playerPos.x) ** 2 + (activePoints[i].z - playerPos.z) ** 2;
+    for (let i = 0; i < activePoints.length - 1; i++) {
+      const a = activePoints[i];
+      const b = activePoints[i + 1];
+      const dSq = pointToSegmentDistSq(playerPos.x, playerPos.z, a.x, a.z, b.x, b.z);
       if (dSq < closestDistSq) {
         closestDistSq = dSq;
         closestIdx = i;
       }
     }
 
-    const offRoute = closestDistSq > 55 * 55;
-    let nextTurn = 'Continue Straight';
+    const arrivalRadius = activeDestination.arrivalRadius || 24;
+    const arrived = dist <= arrivalRadius;
+    const offRoute = !arrived && closestDistSq > 55 * 55;
+    let nextTurn = arrived ? 'You have arrived' : 'Continue Straight';
     let distToTurn = Math.round(dist);
-    const currentRoad = activePoints[closestIdx]?.userData?.roadName || 'Bodakdev Road';
+    const currentRoad =
+      activePoints[closestIdx + 1]?.userData?.roadName ??
+      activePoints[closestIdx]?.userData?.roadName ??
+      '';
     let nextRoad = '';
 
-    if (closestIdx + 2 < activePoints.length) {
+    if (!arrived && closestIdx + 2 < activePoints.length) {
       const p0 = activePoints[closestIdx];
       const p1 = activePoints[closestIdx + 1];
       const p2 = activePoints[closestIdx + 2];
@@ -349,8 +407,12 @@ export function createRoutePlanner(scene, paths, nodes, poiData = [], flyover = 
       let diff = a2 - a1;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      if (diff > 0.38) nextTurn = nextRoad ? `Turn LEFT onto ${nextRoad}` : 'Turn LEFT';
-      else if (diff < -0.38) nextTurn = nextRoad ? `Turn RIGHT onto ${nextRoad}` : 'Turn RIGHT';
+      const onto = nextRoad ? ` onto ${nextRoad}` : '';
+      if (Math.abs(diff) > 2.45) nextTurn = `Make a U-turn${onto}`;
+      else if (diff > 0.38) nextTurn = `Turn LEFT${onto}`;
+      else if (diff < -0.38) nextTurn = `Turn RIGHT${onto}`;
+      else if (diff > 0.18) nextTurn = `Keep LEFT${onto}`;
+      else if (diff < -0.18) nextTurn = `Keep RIGHT${onto}`;
     }
 
     // Trim completed route segments behind the player & update 3D arrows
@@ -364,7 +426,7 @@ export function createRoutePlanner(scene, paths, nodes, poiData = [], flyover = 
       name: activeDestination.name,
       distanceMeters: Math.round(dist),
       etaMinutes: Math.max(1, Math.round(dist / 500)),
-      arrived: dist < 16,
+      arrived,
       nextTurn,
       currentRoad,
       distToTurn,
@@ -385,6 +447,7 @@ export function createRoutePlanner(scene, paths, nodes, poiData = [], flyover = 
     places,
     searchLocal,
     setRoute,
+    recalculate,
     clearRoute,
     getProgress,
     getActiveDestination: () => activeDestination,

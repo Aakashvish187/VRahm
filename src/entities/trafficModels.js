@@ -21,6 +21,8 @@ const trafficTaillightMat = new THREE.MeshStandardMaterial({
 const emergencyRedMat = new THREE.MeshBasicMaterial({ color: 0xff2b2b });
 const emergencyBlueMat = new THREE.MeshBasicMaterial({ color: 0x2b7bff });
 const emergencyOffMat = new THREE.MeshBasicMaterial({ color: 0x22262b });
+const indicatorOnMat = new THREE.MeshBasicMaterial({ color: 0xffa818 });
+const indicatorOffMat = new THREE.MeshBasicMaterial({ color: 0x5c3c08 });
 
 export function setTrafficNightLights(isNight) {
   trafficHeadlightMat.emissiveIntensity = isNight ? 2.2 : 0.25;
@@ -103,69 +105,102 @@ function addHelmet(group, color, x, y, z) {
 }
 
 function addLights(group, halfW, frontZ, rearZ, y = 0.55) {
+  const leftInds = [];
+  const rightInds = [];
   for (const sx of [-halfW, halfW]) {
     const hl = new THREE.Mesh(getBoxGeo(0.22, 0.12, 0.08), trafficHeadlightMat);
     hl.position.set(sx, y, frontZ);
     const tl = new THREE.Mesh(getBoxGeo(0.22, 0.12, 0.08), trafficTaillightMat);
     tl.position.set(sx, y, rearZ);
     group.add(hl, tl);
+    if (halfW > 0.15) {
+      const fInd = new THREE.Mesh(getBoxGeo(0.11, 0.09, 0.08), indicatorOffMat);
+      fInd.position.set(sx * 1.12, y - 0.04, frontZ);
+      const rInd = new THREE.Mesh(getBoxGeo(0.11, 0.09, 0.08), indicatorOffMat);
+      rInd.position.set(sx * 1.12, y - 0.04, rearZ);
+      group.add(fInd, rInd);
+      if (sx > 0) leftInds.push(fInd, rInd);
+      else rightInds.push(fInd, rInd);
+    }
   }
+  group.userData.leftIndicators = leftInds;
+  group.userData.rightIndicators = rightInds;
 }
 
 export const TRAFFIC_TYPES = {
   hatchback: {
-    length: 3.8, width: 1.7, maxSpeed: 13.5, accel: 4.5, decel: 9.0,
+    length: 3.8, width: 1.7, maxSpeed: 13.5, accel: 4.5, decel: 9.0, turnRate: 7.8,
     canOvertake: true, laneBias: 0.25, colors: [0xd9dfe6, 0x3b6998, 0xb83b3b, 0x6f7780],
   },
   sedan: {
-    length: 4.4, width: 1.76, maxSpeed: 15.0, accel: 4.8, decel: 9.5,
+    length: 4.4, width: 1.76, maxSpeed: 15.0, accel: 4.8, decel: 9.5, turnRate: 7.5,
     canOvertake: true, laneBias: 0.22, colors: [0xe8ecf0, 0x2c3844, 0x8e99a4],
   },
   suv: {
-    length: 4.5, width: 1.88, maxSpeed: 14.5, accel: 4.2, decel: 8.5,
+    length: 4.5, width: 1.88, maxSpeed: 14.5, accel: 4.2, decel: 8.5, turnRate: 7.0,
     canOvertake: true, laneBias: 0.2, colors: [0x222629, 0xf2f0ea, 0x4b5848],
   },
+  premium: {
+    length: 4.42, width: 1.88, maxSpeed: 16.5, accel: 5.8, decel: 10.5, turnRate: 7.8,
+    canOvertake: true, laneBias: 0.2, colors: [0xd8dde4, 0x1c222b, 0xb8292f],
+  },
   motorcycle: {
-    length: 1.95, width: 0.7, maxSpeed: 14.0, accel: 6.0, decel: 10.5,
+    length: 1.95, width: 0.7, maxSpeed: 14.0, accel: 6.0, decel: 10.5, turnRate: 11.0,
     canOvertake: true, laneBias: 0.36, colors: [0x1c1e22, 0x9b2226, 0x1d4e89],
   },
   scooter: {
-    length: 1.8, width: 0.68, maxSpeed: 11.5, accel: 4.8, decel: 9.5,
+    length: 1.8, width: 0.68, maxSpeed: 11.5, accel: 4.8, decel: 9.5, turnRate: 10.5,
     canOvertake: true, laneBias: 0.38, colors: [0xe5e5e5, 0x3b6e8c, 0x6e473b],
   },
   auto: {
-    length: 2.6, width: 1.38, maxSpeed: 10.0, accel: 3.6, decel: 8.0,
+    length: 2.6, width: 1.38, maxSpeed: 10.0, accel: 3.6, decel: 8.0, turnRate: 8.5,
     canOvertake: true, laneBias: 0.34, colors: [0x246a35],
   },
+  erickshaw: {
+    length: 2.65, width: 1.36, maxSpeed: 8.2, accel: 3.0, decel: 7.5, turnRate: 8.2,
+    canOvertake: false, laneBias: 0.35, colors: [0x1d6fa5, 0x2a8f7b],
+  },
   bus: {
-    length: 9.2, width: 2.45, maxSpeed: 9.5, accel: 2.2, decel: 6.0,
+    length: 9.2, width: 2.45, maxSpeed: 9.5, accel: 2.2, decel: 6.0, turnRate: 4.8,
     canOvertake: false, laneBias: 0.24, colors: [0xc0392b, 0x1d5b9b],
   },
+  schoolbus: {
+    length: 8.4, width: 2.38, maxSpeed: 8.8, accel: 2.1, decel: 6.0, turnRate: 5.0,
+    canOvertake: false, laneBias: 0.25, colors: [0xf2b705],
+  },
   truck: {
-    length: 7.4, width: 2.35, maxSpeed: 9.0, accel: 2.0, decel: 5.5,
+    length: 7.4, width: 2.35, maxSpeed: 9.0, accel: 2.0, decel: 5.5, turnRate: 4.8,
     canOvertake: false, laneBias: 0.24, colors: [0xd48c2a, 0x3c5a75],
   },
   van: {
-    length: 4.6, width: 1.82, maxSpeed: 12.0, accel: 3.4, decel: 7.8,
+    length: 4.6, width: 1.82, maxSpeed: 12.0, accel: 3.4, decel: 7.8, turnRate: 6.5,
     canOvertake: false, laneBias: 0.26, colors: [0xf4f2ec, 0xd99b26],
   },
+  delivery: {
+    length: 4.8, width: 1.86, maxSpeed: 11.2, accel: 3.0, decel: 7.2, turnRate: 6.2,
+    canOvertake: false, laneBias: 0.26, colors: [0xe8ecf0, 0xd97706],
+  },
   police: {
-    length: 4.4, width: 1.85, maxSpeed: 16.5, accel: 5.5, decel: 10.5,
+    length: 4.4, width: 1.85, maxSpeed: 16.5, accel: 5.5, decel: 10.5, turnRate: 8.0,
     canOvertake: true, laneBias: 0.2, isEmergency: true, colors: [0xf4f6f8],
   },
   ambulance: {
-    length: 4.8, width: 1.9, maxSpeed: 16.0, accel: 5.0, decel: 9.5,
+    length: 4.8, width: 1.9, maxSpeed: 16.0, accel: 5.0, decel: 9.5, turnRate: 7.5,
     canOvertake: true, laneBias: 0.2, isEmergency: true, colors: [0xf7f8fa],
+  },
+  fire: {
+    length: 7.6, width: 2.4, maxSpeed: 13.5, accel: 3.2, decel: 7.0, turnRate: 5.2,
+    canOvertake: true, laneBias: 0.22, isEmergency: true, colors: [0xc81e1e],
   },
 };
 
 export function createTrafficVehicleMesh(type, variantIdx = 0) {
-  const spec = TRAFFIC_TYPES[type];
+  const spec = TRAFFIC_TYPES[type] || TRAFFIC_TYPES.hatchback;
   const color = spec.colors[variantIdx % spec.colors.length];
   const g = new THREE.Group();
 
-  if (type === 'hatchback' || type === 'sedan' || type === 'suv' || type === 'police') {
-    const isSedan = type === 'sedan';
+  if (type === 'hatchback' || type === 'sedan' || type === 'suv' || type === 'police' || type === 'premium') {
+    const isSedan = type === 'sedan' || type === 'premium';
     const isSuv = type === 'suv' || type === 'police';
     const bodyLen = isSedan ? 4.3 : isSuv ? 4.4 : 3.7;
     const h = isSuv ? 0.62 : 0.5;
@@ -209,47 +244,63 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
       addHelmet(g, i ? 0xeeeeee : 0x1c1e22, 0, 1.6, z + 0.06);
     });
     addLights(g, 0, 0.74, -0.74, 0.72);
-  } else if (type === 'auto') {
-    // Ahmedabad CNG rickshaw: green body, yellow hood, open sides
-    addBox(g, 1.32, 0.5, 1.5, color, 0, 0.6, -0.45); // rear tub
-    addBox(g, 0.62, 0.5, 0.75, color, 0, 0.62, 0.7); // nose
-    addBox(g, 1.36, 0.12, 2.2, 0xf2c21a, 0, 1.82, -0.1); // hood
-    addBox(g, 1.34, 0.8, 0.12, 0xf2c21a, 0, 1.36, -1.16); // back panel
-    addBox(g, 0.7, 0.2, 0.04, 0x1c2529, 0, 1.5, -1.23); // rear window
+  } else if (type === 'auto' || type === 'erickshaw') {
+    const isElectric = type === 'erickshaw';
+    addBox(g, 1.32, 0.5, 1.5, color, 0, 0.6, -0.45);
+    addBox(g, 0.62, 0.5, 0.75, color, 0, 0.62, 0.7);
+    addBox(g, 1.36, 0.12, 2.2, isElectric ? 0xf2f4f7 : 0xf2c21a, 0, 1.82, -0.1);
+    addBox(g, 1.34, 0.8, 0.12, isElectric ? 0xf2f4f7 : 0xf2c21a, 0, 1.36, -1.16);
+    addBox(g, 0.7, 0.2, 0.04, 0x1c2529, 0, 1.5, -1.23);
     for (const sx of [-0.63, 0.63]) {
       addBox(g, 0.06, 0.95, 0.06, 0x1b1e22, sx * 0.62, 1.32, 0.92);
       addBox(g, 0.06, 0.95, 0.06, 0x1b1e22, sx, 1.32, 0.1);
     }
-    addBox(g, 0.8, 0.5, 0.03, 0x8fb4c9, 0, 1.4, 0.94); // windshield
-    addBox(g, 0.42, 0.55, 0.26, 0xb9a47a, 0, 1.12, 0.3); // driver in khaki
+    addBox(g, 0.8, 0.5, 0.03, 0x8fb4c9, 0, 1.4, 0.94);
+    addBox(g, 0.42, 0.55, 0.26, 0xb9a47a, 0, 1.12, 0.3);
     addHelmet(g, 0x6b4a35, 0, 1.54, 0.32);
     addBox(g, 1.16, 0.18, 0.5, 0x2a1d16, 0, 0.92, -0.7); // passenger seat
     addTyre(g, 0.24, 0, 0.24, 0.98);
     addTyre(g, 0.24, -0.66, 0.24, -0.8);
     addTyre(g, 0.24, 0.66, 0.24, -0.8);
     addLights(g, 0.2, 1.09, -1.23, 0.68);
-  } else if (type === 'bus') {
-    addBox(g, 2.42, 2.35, 9.1, color, 0, 1.55, 0);
-    addBox(g, 2.45, 0.68, 8.2, 0x243442, 0, 1.95, 0.1);
-    addBox(g, 2.44, 0.25, 9.12, 0xf4f1e8, 0, 2.75, 0);
+  } else if (type === 'bus' || type === 'schoolbus') {
+    const isSchool = type === 'schoolbus';
+    const bLen = isSchool ? 8.3 : 9.1;
+    addBox(g, 2.42, 2.35, bLen, color, 0, 1.55, 0);
+    addBox(g, 2.45, 0.68, bLen - 0.9, 0x243442, 0, 1.95, 0.1);
+    addBox(g, 2.44, 0.25, bLen + 0.02, isSchool ? 0x1c1e22 : 0xf4f1e8, 0, isSchool ? 1.35 : 2.75, 0);
     for (const sx of [-1.15, 1.15]) {
-      addWheel(g, 0.45, 0.28, sx, 0.45, 2.9);
-      addWheel(g, 0.45, 0.28, sx, 0.45, -3.0);
+      addWheel(g, 0.45, 0.28, sx, 0.45, bLen * 0.32);
+      addWheel(g, 0.45, 0.28, sx, 0.45, -bLen * 0.32);
     }
-    addLights(g, 0.92, 4.56, -4.56, 0.8);
-  } else if (type === 'truck') {
+    addLights(g, 0.92, bLen * 0.5 + 0.02, -bLen * 0.5 - 0.02, 0.8);
+  } else if (type === 'truck' || type === 'fire') {
+    const isFire = type === 'fire';
     addBox(g, 2.25, 1.65, 2.1, color, 0, 1.25, 2.45);
     addBox(g, 2.05, 0.65, 0.15, 0x243442, 0, 1.62, 3.48);
-    addBox(g, 2.34, 2.1, 4.9, 0x8d6e4c, 0, 1.55, -1.15);
+    addBox(g, 2.34, 2.0, 4.9, isFire ? 0xb91c1c : 0x8d6e4c, 0, 1.5, -1.15);
+    if (isFire) {
+      addBox(g, 0.7, 0.22, 4.6, 0xd4d8de, 0, 2.65, -0.8);
+      const rBar = new THREE.Mesh(getBoxGeo(0.5, 0.16, 0.26), emergencyRedMat);
+      rBar.position.set(0.45, 2.22, 2.5);
+      const bBar = new THREE.Mesh(getBoxGeo(0.5, 0.16, 0.26), emergencyBlueMat);
+      bBar.position.set(-0.45, 2.22, 2.5);
+      g.add(rBar, bBar);
+      g.userData.emergencyBars = [rBar, bBar];
+    }
     for (const sx of [-1.1, 1.1]) {
       addWheel(g, 0.44, 0.28, sx, 0.44, 2.5);
       addWheel(g, 0.44, 0.28, sx, 0.44, 0.2);
       addWheel(g, 0.44, 0.28, sx, 0.44, -2.4);
     }
     addLights(g, 0.85, 3.52, -3.62, 0.78);
-  } else if (type === 'van' || type === 'ambulance') {
+  } else if (type === 'van' || type === 'ambulance' || type === 'delivery') {
+    const isDel = type === 'delivery';
     addBox(g, 1.78, 1.48, 4.4, color, 0, 1.04, 0);
     addBox(g, 1.65, 0.54, 1.1, 0x263440, 0, 1.38, 1.55);
+    if (isDel) {
+      addBox(g, 1.82, 0.22, 2.8, 0x1e40af, 0, 1.15, -0.7);
+    }
     for (const sx of [-0.84, 0.84]) {
       addWheel(g, 0.32, 0.22, sx, 0.32, 1.45);
       addWheel(g, 0.32, 0.22, sx, 0.32, -1.45);
@@ -306,6 +357,19 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
   }
 
   return g;
+}
+
+export function updateTurnIndicators(group, dir, blink) {
+  const left = group?.userData?.leftIndicators;
+  const right = group?.userData?.rightIndicators;
+  if (left) {
+    const mat = dir === 'left' && blink ? indicatorOnMat : indicatorOffMat;
+    for (const m of left) m.material = mat;
+  }
+  if (right) {
+    const mat = dir === 'right' && blink ? indicatorOnMat : indicatorOffMat;
+    for (const m of right) m.material = mat;
+  }
 }
 
 export function updateEmergencyLights(group, blink) {

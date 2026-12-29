@@ -4,6 +4,7 @@ import {
   createCowMesh,
   setTrafficNightLights,
   updateEmergencyLights,
+  updateTurnIndicators,
 } from './trafficModels.js';
 
 export const DENSITY_PRESETS = {
@@ -20,18 +21,22 @@ const TYPE_DISTRIBUTION = [
   'auto',
   'auto',
   'auto',
-  'auto',
+  'erickshaw',
   'scooter',
   'motorcycle',
   'hatchback',
   'hatchback',
   'sedan',
   'suv',
+  'premium',
   'van',
+  'delivery',
   'bus',
+  'schoolbus',
   'truck',
   'police',
   'ambulance',
+  'fire',
 ];
 
 const GRID_CELL = 36;
@@ -238,22 +243,32 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
       let wantOvertake = false;
       let yieldForEmergency = false;
 
-      // Smooth intersection cornering slowdown near road segment end (scaled by turn sharpness)
+      // Smooth intersection cornering slowdown & turn-signal activation near road segment end
       const distToNode = (1 - o.t) * o.segLen;
       const stepDir = o.n - o.i;
       const nextPt = o.p.q[o.n + stepDir];
-      if (distToNode < 16 && nextPt) {
+      o.turnSignal = null;
+      if (distToNode < 22 && nextPt) {
         const nb = o.p.q[o.n];
         const ndx = nextPt.x - nb.x;
         const ndz = nextPt.y - nb.y;
         const nLen = Math.hypot(ndx, ndz) || 1;
-        const turnDot = (ndx / nLen) * o.dx + (ndz / nLen) * o.dz;
-        if (turnDot < 0.78) {
-          desiredSpeed = Math.min(desiredSpeed, 5.5);
-        } else if (o.p.w < 16) {
-          desiredSpeed = Math.min(desiredSpeed, 7.2);
+        const ux = ndx / nLen;
+        const uz = ndz / nLen;
+        const turnDot = ux * o.dx + uz * o.dz;
+        const cross = o.dx * uz - o.dz * ux;
+        if (Math.abs(cross) > 0.25) {
+          o.turnSignal = cross > 0 ? 'left' : 'right';
+        }
+        if (distToNode < 16) {
+          if (turnDot < 0.78) {
+            desiredSpeed = Math.min(desiredSpeed, 5.5);
+          } else if (o.p.w < 16) {
+            desiredSpeed = Math.min(desiredSpeed, 7.2);
+          }
         }
       }
+      updateTurnIndicators(o.m, o.turnSignal, blink);
 
       // Slow down near pedestrians crossing or walking close to the lane
       if (pedPositions && pedPositions.length && o.distSq < 160 * 160) {
@@ -366,7 +381,8 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
         let diff = targetYaw - (o.yaw || 0);
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        o.yaw = (o.yaw || 0) + diff * Math.min(1, 7.5 * dt);
+        const turnRate = o.spec.turnRate || 7.5;
+        o.yaw = (o.yaw || 0) + diff * Math.min(1, turnRate * dt);
         o.m.rotation.y = o.yaw;
         const wheels = o.m.userData?.wheels;
         if (wheels?.length && o.speed > 0.05) {

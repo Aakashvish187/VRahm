@@ -131,6 +131,9 @@ async function init() {
       getWetness: () => city.materials.getWetness(),
     };
     const weatherSystem = createWeatherSystem({ scene: cityScene, cityMaterials: city.materials });
+    if (settingsStore.get().weather) {
+      weatherSystem.setMode(settingsStore.get().weather);
+    }
     window.__vrahmWeather = weatherSystem;
     const wetRoadReflections = createWetRoadReflections({ renderer, scene: cityScene });
     window.__vrahmWetReflections = wetRoadReflections;
@@ -149,6 +152,10 @@ async function init() {
     const camSys = createCameraSystem(camera);
     const motionEffects = createMotionEffects();
     const postPipeline = createPostPipeline({ renderer, scene: cityScene, camera });
+    const initFx = settingsStore.get().postEffects || { ao: true, bloom: true, dof: true };
+    postPipeline.setAoEnabled(initFx.ao !== false);
+    postPipeline.setBloomEnabled(initFx.bloom !== false);
+    postPipeline.setDofEnabled(initFx.dof !== false);
     window.__vrahmPost = postPipeline;
     window.addEventListener('resize', () => {
       const vv = window.visualViewport;
@@ -195,6 +202,7 @@ async function init() {
       pData.selectedVehicle,
       pData.selectedColor
     );
+    window.__vrahmPhysicsDebug = () => player.getDebugState?.();
     syncEffectsQuality();
     const avatar = createPlayerAvatar(cityScene, player);
     const charUI = createCharacterSelectUI({
@@ -396,7 +404,7 @@ async function init() {
       if (settingsStore.get().skipIntro) {
         gsm.setState(GAME_STATES.PLAYING);
         syncGameplayUI(true, true);
-        camSys.snapToCar(player.mesh, player.anchors);
+        camSys.snapToCar(player.mesh, player.anchors, player.profile);
       } else {
         introTimer = 2.2;
         countdownTimer = 3.2;
@@ -412,7 +420,7 @@ async function init() {
       $('intro-overlay').hidden = true;
       gsm.setState(GAME_STATES.PLAYING);
       syncGameplayUI(true, Boolean(missionManager.getActiveMission()));
-      camSys.snapToCar(player.mesh, player.anchors);
+      camSys.snapToCar(player.mesh, player.anchors, player.profile);
     };
 
     function enterFreeDrive(withExploreMap = false) {
@@ -429,7 +437,7 @@ async function init() {
         camera.position.set(player.mesh.position.x, 900, player.mesh.position.z + 900);
         orbit.target.copy(player.mesh.position);
       } else {
-        camSys.snapToCar(player.mesh, player.anchors);
+        camSys.snapToCar(player.mesh, player.anchors, player.profile);
         setTimeout(() => mapLibre.resize(), 60);
       }
     }
@@ -460,6 +468,12 @@ async function init() {
         $('hud-cam-label').textContent = camSys.getMode().label;
       },
       onTimeOfDayChange: (mode) => timeOfDay.setMode(mode),
+      onWeatherChange: (mode) => weatherSystem.setMode(mode),
+      onPostEffectsChange: (fx) => {
+        postPipeline.setAoEnabled(fx.ao !== false);
+        postPipeline.setBloomEnabled(fx.bloom !== false);
+        postPipeline.setDofEnabled(fx.dof !== false);
+      },
       onGraphicsChange: (preset) => {
         qualityManager.apply(preset);
         syncEffectsQuality();
@@ -539,7 +553,7 @@ async function init() {
           $('touch-exit-btn').textContent = 'EXIT';
           if ($('mob-ext-exit')) $('mob-ext-exit').textContent = 'Exit Car';
           if ($('mob-enter-car-btn')) $('mob-enter-car-btn').hidden = true;
-          camSys.snapToCar(player.mesh, player.anchors);
+          camSys.snapToCar(player.mesh, player.anchors, player.profile);
         } else {
           showFeedback('Walk closer to the car to enter!', 'warn');
         }
@@ -594,7 +608,7 @@ async function init() {
       onPause: () => togglePause(),
       onHorn: (active) => {
         audio.unlock();
-        audio.setHorn(active);
+        audio.setHorn(active, player.profile?.id);
         hud.showHorn(active);
       },
     });
@@ -703,6 +717,7 @@ async function init() {
       $('walkthrough-hud').hidden = nextMode !== 'flat';
       $('btn-map').hidden = nextMode === 'flat';
       $('btn-cam').hidden = nextMode !== 'drive';
+      if (nextMode !== 'map' && exploreBar) exploreBar.hidden = true;
       $('property-card').hidden = true;
       $('btn-map').textContent = nextMode === 'map' ? 'Back to Car' : 'Overview Map';
 
@@ -710,7 +725,7 @@ async function init() {
         camera.position.set(player.mesh.position.x, 900, player.mesh.position.z + 900);
         orbit.target.copy(player.mesh.position);
       } else if (nextMode === 'drive') {
-        camSys.snapToCar(player.mesh, player.anchors);
+        camSys.snapToCar(player.mesh, player.anchors, player.profile);
         setTimeout(() => mapLibre.resize(), 60);
       } else if (nextMode === 'flat') {
         gsm.setState(GAME_STATES.FLAT_TOUR);
@@ -934,6 +949,11 @@ async function init() {
       },
     });
     function navigateToDestination(rawDest) {
+      // Clear any previous arrival notification and voice deduplication state
+      destUI?.hideArrivalNotification?.();
+      window.__vaLastNavVoice = '';
+      window.__vaLastRerouteAt = 0;
+
       const resolved = (rawDest?.id && destinationRegistry.getById(rawDest.id)) || rawDest;
       const res = destJourney.selectDestination(resolved, player.mesh.position);
       if (res.playable && !missionManager.getActiveMission()) {
@@ -962,7 +982,57 @@ async function init() {
         showFeedback('Ready for next destination', 'info');
       },
       onMarkExploring: () => destJourney.markExploring(),
+      onExplore3D: (dest) => enterLandmarkExploration(dest),
     });
+
+    // Landmark Exploration Mode (Orbit, Zoom, Front/Side/Aerial views, Return to Driving)
+    let exploreBar = null;
+    function enterLandmarkExploration(dest) {
+      if (!dest) return;
+      setLegacyMode('map');
+      const tx = dest.x || 0;
+      const tz = dest.z || 0;
+      orbit.target.set(tx, 10, tz);
+      camera.position.set(tx + 46, 28, tz + 54);
+      orbit.update();
+
+      if (!exploreBar && typeof document !== 'undefined') {
+        exploreBar = document.createElement('div');
+        exploreBar.id = 'landmark-explore-bar';
+        exploreBar.style.cssText =
+          'position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:45;display:flex;gap:8px;flex-wrap:wrap;justify-content:center;background:rgba(16,20,26,0.9);border:1px solid rgba(201,162,77,0.45);border-radius:12px;padding:8px 12px;color:#f5f1e8;font-size:12px;';
+        document.body.appendChild(exploreBar);
+      }
+      if (exploreBar) {
+        exploreBar.hidden = false;
+        exploreBar.innerHTML = `
+          <span style="align-self:center;font-weight:700;color:#c9a24d;margin-right:4px">${dest.name}</span>
+          <button class="mini-btn" data-view="front">Front View</button>
+          <button class="mini-btn" data-view="side">Side View</button>
+          <button class="mini-btn" data-view="aerial">Aerial View</button>
+          <button class="mini-btn" data-view="close" style="background:#c9a24d;color:#111">Return to Driving</button>
+        `;
+        exploreBar.querySelector('[data-view="front"]').onclick = () => {
+          orbit.target.set(tx, 10, tz);
+          camera.position.set(tx, 18, tz + 62);
+          orbit.update();
+        };
+        exploreBar.querySelector('[data-view="side"]').onclick = () => {
+          orbit.target.set(tx, 10, tz);
+          camera.position.set(tx + 62, 18, tz);
+          orbit.update();
+        };
+        exploreBar.querySelector('[data-view="aerial"]').onclick = () => {
+          orbit.target.set(tx, 6, tz);
+          camera.position.set(tx + 25, 95, tz + 35);
+          orbit.update();
+        };
+        exploreBar.querySelector('[data-view="close"]').onclick = () => {
+          exploreBar.hidden = true;
+          setLegacyMode('drive');
+        };
+      }
+    }
     let activePropertyDest = null;
     let activePropertyParked = false;
     let customerUI = null;
@@ -986,6 +1056,7 @@ async function init() {
         flatTour.loadPropertyInterior(proj, renderFlatTourUi);
         setLegacyMode('flat');
       },
+      onClearHighlight: () => properties.clearHighlight(),
     });
 
     customerUI = createCustomerAccountUI({
@@ -1203,7 +1274,7 @@ async function init() {
         row.querySelector('[data-act="jump"]').onclick = () => {
           if (!item.playable) return;
           player.teleport(item.x, item.z);
-          camSys.snapToCar(player.mesh, player.anchors);
+          camSys.snapToCar(player.mesh, player.anchors, player.profile);
           mapLibre.panTo(item.lat, item.lng);
           $('geo-drawer').hidden = true;
         };
@@ -1279,10 +1350,12 @@ async function init() {
       }
       if (gsm.getState() === GAME_STATES.HOME) return;
 
+      const rect = canvasEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
       raycaster.setFromCamera(
         {
-          x: (e.clientX / window.innerWidth) * 2 - 1,
-          y: 1 - (e.clientY / window.innerHeight) * 2,
+          x: ((e.clientX - rect.left) / rect.width) * 2 - 1,
+          y: 1 - ((e.clientY - rect.top) / rect.height) * 2,
         },
         camera
       );
@@ -1317,7 +1390,19 @@ async function init() {
           cityExpansion?.findBuildingAt(bldgHit.point.x, bldgHit.point.z);
         if (rec) {
           properties.highlightBuilding(rec);
-          propUI.showBuildingIntelligence(rec, city.findNearbyPois(rec.cx, rec.cz, 90));
+          const matchedProp = propertyStore
+            .getAll()
+            .find(
+              (p) =>
+                !p.isDemo &&
+                ((p.osmId && p.osmId === rec.id) ||
+                  Math.hypot((p.x || 0) - rec.cx, (p.z || 0) - rec.cz) < 28)
+            );
+          if (matchedProp) {
+            propUI.showDemoProjectCard(matchedProp);
+          } else {
+            propUI.showBuildingIntelligence(rec, city.findNearbyPois(rec.cx, rec.cz, 90));
+          }
           return;
         }
       }
@@ -1397,7 +1482,7 @@ async function init() {
           $('countdown-text').textContent = String(num);
           audio.playCountdown(false);
         }
-        camSys.snapToCar(player.mesh, player.anchors);
+        camSys.snapToCar(player.mesh, player.anchors, player.profile);
         if (countdownTimer <= 0) {
           $('countdown-text').textContent = 'GO!';
           audio.playCountdown(true);
@@ -1530,7 +1615,8 @@ async function init() {
             state.angle,
             state.speedKmh,
             traffic.list,
-            true
+            true,
+            { isFlyover: elevY > 1.5, nearPark: state.offRoad }
           );
           progression.addDrivingStats(Math.abs(state.forwardSpeed) * dt, dt);
           drivingRules.evaluate(now, state);
@@ -1597,12 +1683,18 @@ async function init() {
               }
             }
             if (prog.offRoute && !prog.arrived) {
-              const dest = routePlanner.getActiveDestination();
-              if (dest) {
-                const reroute = routePlanner.setRoute(state.position, dest);
-                mapLibre.drawRoutePolyline(reroute.latLngPoints);
-                fullMap?.drawRoute(reroute.latLngPoints);
-                showFeedback('Recalculating route...', 'info');
+              const lastRerouteAt = window.__vaLastRerouteAt || 0;
+              if (now - lastRerouteAt >= 3500) {
+                window.__vaLastRerouteAt = now;
+                const reroute = routePlanner.recalculate(state.position);
+                if (reroute?.playable) {
+                  mapLibre.drawRoutePolyline(reroute.latLngPoints);
+                  fullMap?.drawRoute(reroute.latLngPoints);
+                  showFeedback('Recalculating route...', 'info');
+                  voiceNav.speak('Recalculating route.', { priority: 'normal', cooldownMs: 8000 });
+                } else if (reroute?.reason) {
+                  showFeedback(reroute.reason, 'warn');
+                }
               }
             }
             $('hud-route').hidden = false;
@@ -1612,7 +1704,8 @@ async function init() {
             if (turnBanner) {
               turnBanner.hidden = false;
               $('gps-turn-main').textContent = prog.arrived ? `ARRIVED: ${prog.name}` : prog.nextTurn;
-              $('gps-turn-sub').textContent = `${prog.currentRoad} • ${(prog.distanceMeters / 1000).toFixed(2)} km (~${prog.etaMinutes} min)`;
+              const roadLabel = prog.currentRoad ? `${prog.currentRoad} • ` : '';
+              $('gps-turn-sub').textContent = `${roadLabel}${(prog.distanceMeters / 1000).toFixed(2)} km (~${prog.etaMinutes} min)`;
             }
             mobileShell?.updateHud({
               speedKmh: state.speedKmh,

@@ -11,6 +11,7 @@ export function createDestinationDiscoveryUI({
   onOpenProperty,
   onContinueExploring,
   onMarkExploring,
+  onExplore3D,
 }) {
   const toastEl = document.getElementById('dest-complete-toast');
   const toastNameEl = document.getElementById('dest-complete-name');
@@ -67,11 +68,20 @@ export function createDestinationDiscoveryUI({
       </div>
       <div class="hud-actions" style="flex-wrap:wrap">
         <button id="lm-act-nav" ${dest.playable3D ? '' : 'disabled'}>${dest.playable3D ? 'NAVIGATE HERE' : 'OUTSIDE 3D BOUNDS'}</button>
+        ${dest.playable3D ? '<button id="lm-act-3d" class="secondary">EXPLORE 3D LOCATION</button>' : ''}
         <button id="lm-act-save" class="secondary">${isSaved ? '★ SAVED' : '☆ SAVE'}</button>
         ${hasWeb ? `<a id="lm-act-web" href="${escapeHtml(dest.officialWebsite)}" target="_blank" rel="noopener noreferrer" class="secondary" style="display:inline-flex;align-items:center;padding:8px 12px;border-radius:8px;text-decoration:none;font-weight:700;border:1px solid var(--border-subtle);color:var(--ivory)">OPEN OFFICIAL WEBSITE ↗</a>` : ''}
         <button id="lm-act-return" class="secondary">RETURN TO DRIVING</button>
       </div>
     `;
+
+    const explore3dBtn = lmBody.querySelector('#lm-act-3d');
+    if (explore3dBtn) {
+      explore3dBtn.onclick = () => {
+        lmModal.hidden = true;
+        onExplore3D?.(dest);
+      };
+    }
 
     const navBtn = lmBody.querySelector('#lm-act-nav');
     if (navBtn && dest.playable3D) {

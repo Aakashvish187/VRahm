@@ -20,6 +20,7 @@ export function createAudioManager(settingsStore) {
   let trafficBus = null;
   let envBus = null;
   let effectsBus = null;
+  let hornBus = null;
   let musicBus = null;
 
   let vehicle = null;
@@ -41,19 +42,30 @@ export function createAudioManager(settingsStore) {
     trafficBus = ctx.createGain();
     envBus = ctx.createGain();
     effectsBus = ctx.createGain();
+    hornBus = ctx.createGain();
     musicBus = ctx.createGain();
 
     engineBus.connect(masterGain);
     trafficBus.connect(masterGain);
     envBus.connect(masterGain);
     effectsBus.connect(masterGain);
+    hornBus.connect(masterGain);
     musicBus.connect(masterGain);
     masterGain.connect(ctx.destination);
 
-    vehicle = createVehicleAudio(ctx, engineBus, effectsBus);
+    vehicle = createVehicleAudio(ctx, engineBus, effectsBus, hornBus);
     traffic = createTrafficAudio(ctx, trafficBus);
     env = createEnvironmentAudio(ctx, envBus);
     mission = createMissionAudio(ctx, effectsBus);
+
+    document.addEventListener?.('visibilitychange', () => {
+      if (!ctx) return;
+      if (document.hidden && ctx.state === 'running') {
+        ctx.suspend?.().catch(() => {});
+      } else if (!document.hidden && ctx.state === 'suspended') {
+        ctx.resume?.().catch(() => {});
+      }
+    });
 
     unlocked = true;
     applyVolumes();
@@ -69,6 +81,7 @@ export function createAudioManager(settingsStore) {
     trafficBus.gain.setTargetAtTime(a.traffic ?? 0.45, t, 0.04);
     envBus.gain.setTargetAtTime(a.environment ?? 0.5, t, 0.04);
     effectsBus.gain.setTargetAtTime(a.effects ?? 0.8, t, 0.04);
+    hornBus.gain.setTargetAtTime(a.horn ?? 0.75, t, 0.04);
     musicBus.gain.setTargetAtTime(a.music ?? 0.35, t, 0.04);
   }
 
@@ -85,13 +98,13 @@ export function createAudioManager(settingsStore) {
         active
       );
     },
-    updateSpatial: (playerPos, playerAngle, speedKmh, trafficList, active) => {
+    updateSpatial: (playerPos, playerAngle, speedKmh, trafficList, active, envOpts = undefined) => {
       traffic?.update(playerPos, playerAngle, trafficList, active);
-      env?.update(speedKmh, active);
+      env?.update(speedKmh, active, envOpts);
     },
     playStartup: () => vehicle?.playStartup(),
     playShutdown: () => vehicle?.playShutdown(),
-    setHorn: (active) => vehicle?.setHorn(active),
+    setHorn: (active, vehicleId) => vehicle?.setHorn(active, vehicleId),
     setIndicator: (mode) => vehicle?.setIndicator(mode),
     playReset: () => vehicle?.playReset(),
     playCollision: () => vehicle?.playCollision(),

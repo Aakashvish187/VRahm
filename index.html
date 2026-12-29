@@ -871,6 +871,19 @@
             <option value="dynamic">Dynamic Cycle</option>
           </select>
         </label>
+        <label>Weather
+          <select id="set-weather">
+            <option value="clear">Clear</option>
+            <option value="cloudy">Cloudy</option>
+            <option value="fog">Morning / City Fog</option>
+            <option value="light_rain">Light Rain</option>
+            <option value="heavy_rain">Heavy Rain</option>
+            <option value="post_rain">Post-Rain Wet Roads</option>
+          </select>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px"><input id="set-fx-ao" type="checkbox"> Ambient Occlusion (GTAO)</label>
+        <label style="display:flex;align-items:center;gap:8px"><input id="set-fx-bloom" type="checkbox"> Subtle Bloom</label>
+        <label style="display:flex;align-items:center;gap:8px"><input id="set-fx-dof" type="checkbox"> Depth of Field</label>
         <label>Traffic Density
           <select id="set-traffic"><option value="low">Low</option><option value="normal">Normal</option><option value="heavy">Heavy</option></select>
         </label>
@@ -885,8 +898,12 @@
         <label style="display:flex;align-items:center;gap:8px"><input id="set-audio-muted" type="checkbox"> Mute All Audio</label>
         <label>Master Volume <input id="set-vol-master" type="range" min="0" max="1" step="0.05"></label>
         <label>Engine Volume <input id="set-vol-engine" type="range" min="0" max="1" step="0.05"></label>
-        <label>Music Volume <input id="set-vol-music" type="range" min="0" max="1" step="0.05"></label>
+        <label>Traffic Volume <input id="set-vol-traffic" type="range" min="0" max="1" step="0.05"></label>
+        <label>Environment Volume <input id="set-vol-env" type="range" min="0" max="1" step="0.05"></label>
+        <label>Horn Volume <input id="set-vol-horn" type="range" min="0" max="1" step="0.05"></label>
+        <label>Radio / Music Volume <input id="set-vol-music" type="range" min="0" max="1" step="0.05"></label>
         <label>Effects Volume <input id="set-vol-effects" type="range" min="0" max="1" step="0.05"></label>
+        <button id="btn-reset-audio" type="button" class="secondary" style="margin-top:6px">Reset Audio Settings</button>
         <hr style="border-color:rgba(255,255,255,0.1);margin:10px 0">
         <div class="brand-badge" style="margin-bottom:6px">DRIVING CONTROLS</div>
         <label>Control Mode

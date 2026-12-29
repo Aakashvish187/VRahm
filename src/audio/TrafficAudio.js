@@ -27,6 +27,18 @@ export function createTrafficAudio(ctx, trafficBus) {
   sirenGain.connect(trafficBus);
   sirenOsc.start();
 
+  const hornOsc = ctx.createOscillator();
+  hornOsc.type = 'sawtooth';
+  hornOsc.frequency.value = 460;
+  const hornGain = ctx.createGain();
+  hornGain.gain.value = 0;
+  hornOsc.connect(hornGain);
+  if (panner) hornGain.connect(panner);
+  else hornGain.connect(trafficBus);
+  hornOsc.start();
+
+  let nextTrafficHornAt = 0;
+
   osc.connect(filter);
   if (panner) {
     filter.connect(panner);
@@ -41,12 +53,17 @@ export function createTrafficAudio(ctx, trafficBus) {
     scooter: 145,
     motorcycle: 130,
     auto: 112,
+    erickshaw: 165,
     bus: 52,
+    schoolbus: 54,
     truck: 46,
+    fire: 44,
     van: 76,
+    delivery: 72,
     hatchback: 82,
     sedan: 78,
     suv: 70,
+    premium: 92,
   };
 
   function update(playerPos, playerAngle, trafficList, active = false) {
@@ -104,6 +121,23 @@ export function createTrafficAudio(ctx, trafficBus) {
       const rightZ = -Math.sin(playerAngle);
       const lateral = (dx * rightX + dz * rightZ) / Math.max(1, dist);
       panner.pan.setTargetAtTime(Math.max(-0.9, Math.min(0.9, -lateral)), t, 0.06);
+    }
+
+    // Occasional spatial Indian traffic horn (non-overwhelming, 5-9.5s cooldown)
+    if (dist < 30 && nearest.speed < 4.5 && t > nextTrafficHornAt) {
+      nextTrafficHornAt = t + 5.0 + Math.random() * 4.5;
+      const hFreq =
+        nearest.type === 'auto' || nearest.type === 'erickshaw'
+          ? 540
+          : nearest.type === 'scooter' || nearest.type === 'motorcycle'
+            ? 680
+            : nearest.type === 'bus' || nearest.type === 'truck'
+              ? 320
+              : 430;
+      hornOsc.frequency.setValueAtTime(hFreq, t);
+      hornGain.gain.setValueAtTime(0.001, t);
+      hornGain.gain.linearRampToValueAtTime(atten * 0.055, t + 0.02);
+      hornGain.gain.setTargetAtTime(0, t + 0.16, 0.03);
     }
   }
 
