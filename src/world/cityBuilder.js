@@ -257,6 +257,18 @@ export function buildCity(scene, data, osmMeta = null) {
   data.b.forEach(([h, flat], idx) => {
     const a = toVec2List(flat);
     if (a.length < 3) return;
+    const q = a.map((v) => new THREE.Vector2(v.x, -v.y));
+    const xs = q.map((v) => v.x);
+    const zs = q.map((v) => v.y);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minZ = Math.min(...zs);
+    const maxZ = Math.max(...zs);
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    // Skip generic OSM box where detailed ISKCON Temple GLB LOD sits (-594, 1041)
+    const isIskconFootprint = Math.hypot(cx + 594, cz - 1041) < 48;
+
     const shape = new THREE.Shape(a);
     const geo = new THREE.ExtrudeGeometry(shape, {
       depth: h,
@@ -267,18 +279,11 @@ export function buildCity(scene, data, osmMeta = null) {
     if (h > 18 || bm?.office) styleIdx = idx % 2 === 0 ? 2 : 6; // Blue or Green glass office tower
     else if (bm?.shop || bm?.amenity) styleIdx = 4; // Ochre retail/commercial
     else if (h <= 7.5) styleIdx = idx % 3 === 0 ? 5 : idx % 3 === 1 ? 1 : 7; // Sage, Terracotta, or Sandstone
-    pushToChunk(geo, `building_${styleIdx}`, 0, a[0].x, -a[0].y);
+    if (!isIskconFootprint) {
+      pushToChunk(geo, `building_${styleIdx}`, 0, a[0].x, -a[0].y);
+    }
 
-    const q = a.map((v) => new THREE.Vector2(v.x, -v.y));
-    const xs = q.map((v) => v.x);
-    const zs = q.map((v) => v.y);
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
-    const minZ = Math.min(...zs);
-    const maxZ = Math.max(...zs);
-    const cx = (minX + maxX) / 2;
-    const cz = (minZ + maxZ) / 2;
-    if (h >= 6 && maxX - minX > 4 && maxZ - minZ > 4) {
+    if (!isIskconFootprint && h >= 6 && maxX - minX > 4 && maxZ - minZ > 4) {
       const rw = Math.min(18, (maxX - minX) * 0.42);
       const rd = Math.min(18, (maxZ - minZ) * 0.42);
       const roofGeo = new THREE.BoxGeometry(rw, 0.7, rd);
@@ -294,7 +299,7 @@ export function buildCity(scene, data, osmMeta = null) {
       }
     }
     // Ground-floor commercial podium trim on shops/amenities/towers
-    if ((bm?.shop || bm?.amenity || (h >= 14 && idx % 3 === 0)) && maxX - minX > 5 && maxZ - minZ > 5) {
+    if (!isIskconFootprint && (bm?.shop || bm?.amenity || (h >= 14 && idx % 3 === 0)) && maxX - minX > 5 && maxZ - minZ > 5) {
       const pw = Math.min(26, (maxX - minX) * 0.88);
       const pd = Math.min(26, (maxZ - minZ) * 0.88);
       const podGeo = new THREE.BoxGeometry(pw, pd, 3.2);

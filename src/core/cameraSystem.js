@@ -12,11 +12,16 @@ export const CAMERA_MODES = [
  */
 export function createCameraSystem(camera) {
   let modeIndex = 0;
+  let shakeMag = 0;
   const currentPos = new THREE.Vector3();
   const currentLook = new THREE.Vector3();
   const desiredPos = new THREE.Vector3();
   const desiredLook = new THREE.Vector3();
   let initialized = false;
+
+  function addShake(amount) {
+    shakeMag = Math.min(0.45, Math.max(shakeMag, amount));
+  }
 
   function cycleMode() {
     modeIndex = (modeIndex + 1) % CAMERA_MODES.length;
@@ -33,17 +38,19 @@ export function createCameraSystem(camera) {
     return CAMERA_MODES[modeIndex];
   }
 
-  function snapToCar(carMesh, anchors) {
+  function snapToCar(carMesh, anchors, profile = null) {
+    carMesh.updateMatrixWorld(true);
     const mode = CAMERA_MODES[modeIndex].id;
-    computeDesired(mode, carMesh, anchors, 0, 0.016);
+    computeDesired(mode, carMesh, anchors, 0, profile);
     currentPos.copy(desiredPos);
     currentLook.copy(desiredLook);
     camera.position.copy(currentPos);
     camera.lookAt(currentLook);
+    shakeMag = 0;
     initialized = true;
   }
 
-  function computeDesired(modeId, carMesh, anchors, speedKmh, dt = 0.016) {
+  function computeDesired(modeId, carMesh, anchors, speedKmh, profile = null) {
     const pos = carMesh.position;
     const ang = carMesh.rotation.y;
     const sinA = Math.sin(ang);
@@ -55,14 +62,16 @@ export function createCameraSystem(camera) {
       return;
     }
 
-    const dist = modeId === 'close' ? 5.8 : 9.6;
-    const height = modeId === 'close' ? 2.4 : 3.7;
+    const len = profile?.length || 3.9;
+    const isTall = (profile?.category === 'SUV');
+    const dist = (modeId === 'close' ? 3.2 : 6.1) + len * 0.85;
+    const height = (modeId === 'close' ? 2.1 : 3.0) + (isTall ? 0.55 : 0);
     const lookAhead = modeId === 'close' ? 3.8 : 4.8;
 
     desiredPos.set(pos.x - sinA * dist, pos.y + height, pos.z - cosA * dist);
     desiredLook.set(
       pos.x + sinA * lookAhead,
-      pos.y + 1.15,
+      pos.y + (isTall ? 1.35 : 1.15),
       pos.z + cosA * lookAhead
     );
 
@@ -74,10 +83,10 @@ export function createCameraSystem(camera) {
     }
   }
 
-  function update(dt, carMesh, anchors, speedKmh = 0, solid = null) {
+  function update(dt, carMesh, anchors, speedKmh = 0, solid = null, profile = null) {
     carMesh.updateMatrixWorld();
     const modeId = CAMERA_MODES[modeIndex].id;
-    computeDesired(modeId, carMesh, anchors, speedKmh, dt);
+    computeDesired(modeId, carMesh, anchors, speedKmh, profile);
 
     // Camera collision handling: pull camera forward if a building is between car & desiredPos
     if (solid && modeId !== 'dashboard') {
@@ -116,6 +125,13 @@ export function createCameraSystem(camera) {
     }
 
     camera.position.copy(currentPos);
+    if (shakeMag > 0.004) {
+      camera.position.x += (Math.random() - 0.5) * shakeMag;
+      camera.position.y += (Math.random() - 0.5) * shakeMag * 0.7;
+      shakeMag *= Math.exp(-12 * dt);
+    } else {
+      shakeMag = 0;
+    }
     camera.lookAt(currentLook);
   }
 
@@ -124,6 +140,7 @@ export function createCameraSystem(camera) {
     setMode,
     getMode,
     snapToCar,
+    addShake,
     update,
   };
 }

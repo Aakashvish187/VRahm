@@ -166,36 +166,95 @@ export function createInputManager(callbacks = {}) {
   }
   if (wheelEl) {
     let lastPtrAngle = 0;
+    let lastClientX = 0;
+    let activeTouchId = null;
     let activePointerId = null;
     const MAX_LOCK_DEG = 175; // 350° total lock-to-lock
 
-    const getPtrAngle = (e) => {
+    const getSample = (clientX, clientY) => {
       const rect = wheelEl.getBoundingClientRect();
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
-      return Math.atan2(e.clientY - cy, e.clientX - cx) * (180 / Math.PI);
+      const dx = clientX - cx;
+      const dy = clientY - cy;
+      return {
+        dist: Math.hypot(dx, dy),
+        angle: Math.atan2(dy, dx) * (180 / Math.PI),
+        clientX,
+      };
     };
 
+    const applyMove = (clientX, clientY) => {
+      const s = getSample(clientX, clientY);
+      let delta = 0;
+      if (s.dist >= 22) {
+        delta = s.angle - lastPtrAngle;
+        if (delta > 180) delta -= 360;
+        if (delta < -180) delta += 360;
+        // Clamp per-frame jump so crossing near center never flips 180 deg
+        delta = Math.max(-28, Math.min(28, delta));
+      } else {
+        delta = (clientX - lastClientX) * 1.8;
+      }
+      lastPtrAngle = s.angle;
+      lastClientX = clientX;
+      wheelAngleDeg = Math.max(-MAX_LOCK_DEG, Math.min(MAX_LOCK_DEG, wheelAngleDeg + delta));
+      const norm = -wheelAngleDeg / MAX_LOCK_DEG; // +1 left, -1 right
+      wheelSteer = Math.abs(norm) < 0.03 ? 0 : Math.max(-1, Math.min(1, norm));
+      wheelEl.style.transform = `rotate(${wheelAngleDeg.toFixed(1)}deg)`;
+    };
+
+    wheelEl.addEventListener('touchstart', (e) => {
+      if (e.cancelable) e.preventDefault();
+      const t = e.changedTouches[0];
+      if (!t) return;
+      activeTouchId = t.identifier;
+      wheelDragging = true;
+      const s = getSample(t.clientX, t.clientY);
+      lastPtrAngle = s.angle;
+      lastClientX = t.clientX;
+    }, { passive: false });
+
+    wheelEl.addEventListener('touchmove', (e) => {
+      if (!wheelDragging) return;
+      if (e.cancelable) e.preventDefault();
+      for (const t of e.changedTouches) {
+        if (t.identifier === activeTouchId) {
+          applyMove(t.clientX, t.clientY);
+          break;
+        }
+      }
+    }, { passive: false });
+
+    const endTouch = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === activeTouchId) {
+          wheelDragging = false;
+          activeTouchId = null;
+          break;
+        }
+      }
+    };
+    wheelEl.addEventListener('touchend', endTouch, { passive: false });
+    wheelEl.addEventListener('touchcancel', endTouch, { passive: false });
+
     wheelEl.onpointerdown = (e) => {
+      if (e.pointerType === 'touch') return;
       e.preventDefault();
       activePointerId = e.pointerId;
       wheelDragging = true;
-      lastPtrAngle = getPtrAngle(e);
+      const s = getSample(e.clientX, e.clientY);
+      lastPtrAngle = s.angle;
+      lastClientX = e.clientX;
       try { wheelEl.setPointerCapture(e.pointerId); } catch {}
     };
     wheelEl.onpointermove = (e) => {
+      if (e.pointerType === 'touch') return;
       if (!wheelDragging || (activePointerId !== null && e.pointerId !== activePointerId)) return;
-      const cur = getPtrAngle(e);
-      let delta = cur - lastPtrAngle;
-      if (delta > 180) delta -= 360;
-      if (delta < -180) delta += 360;
-      lastPtrAngle = cur;
-      wheelAngleDeg = Math.max(-MAX_LOCK_DEG, Math.min(MAX_LOCK_DEG, wheelAngleDeg + delta));
-      const norm = -wheelAngleDeg / MAX_LOCK_DEG; // +1 left, -1 right
-      wheelSteer = Math.abs(norm) < 0.04 ? 0 : Math.max(-1, Math.min(1, norm));
-      wheelEl.style.transform = `rotate(${wheelAngleDeg.toFixed(1)}deg)`;
+      applyMove(e.clientX, e.clientY);
     };
     const endDrag = (e) => {
+      if (e?.pointerType === 'touch') return;
       if (activePointerId !== null && e?.pointerId !== undefined && e.pointerId !== activePointerId) return;
       wheelDragging = false;
       activePointerId = null;
@@ -307,8 +366,8 @@ export function createInputManager(callbacks = {}) {
       let turn = keyTurn;
       if (keyTurn === 0) {
         if (settings.mobileMode === 'wheel') {
-          const curved = Math.sign(wheelSteer) * Math.pow(Math.abs(wheelSteer), 1.3);
-          smoothedWheelSteer += (curved - smoothedWheelSteer) * 0.28;
+          const curved = Math.sign(wheelSteer) * Math.pow(Math.abs(wheelSteer), 1.25);
+          smoothedWheelSteer += (curved - smoothedWheelSteer) * 0.55;
           if (!wheelDragging && Math.abs(smoothedWheelSteer) < 0.01) smoothedWheelSteer = 0;
           turn = smoothedWheelSteer;
         } else if (settings.mobileMode === 'gyro' && gyroEnabled) {

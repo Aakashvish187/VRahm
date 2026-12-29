@@ -1,62 +1,91 @@
 import * as THREE from 'three';
 import { AHMEDABAD_LANDMARKS } from '../data/ahmedabadZones.js';
+import { loadGlbOnce } from '../entities/vehicleModelLoader.js';
 
 /**
- * Places simplified, geographically grounded 3D landmark representations
- * for verified playable Zone 1 landmarks (explicitly marked simplified,
- * never claiming to be exact photogrammetric replicas).
+ * Places ISKCON Ahmedabad Temple using distance-based THREE.LOD
+ * (LOD0 < 160m, LOD1 160-360m, LOD2 > 360m) + separate compound GLB,
+ * preserving exact geographic coordinates (23.0273, 72.5078) and ground alignment.
  */
 export function createAhmedabadLandmarks3D(scene) {
   const group = new THREE.Group();
   scene.add(group);
 
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xf2e6d4, roughness: 0.76 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0xc97b42, roughness: 0.72 });
-  const domeMat = new THREE.MeshStandardMaterial({ color: 0xe3a857, roughness: 0.5, metalness: 0.25 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xf0c965, roughness: 0.3, metalness: 0.8 });
   const placed = [];
+  const lampMaterials = [];
+  let compoundGroup = null;
+  let iskconLod = null;
 
   for (const lm of AHMEDABAD_LANDMARKS) {
     if (!lm.playable3D) continue;
     if (lm.id === 'lm-iskcon') {
-      const m = new THREE.Group();
-      m.position.set(lm.x, 0, lm.z);
-      m.userData = { id: lm.id, name: lm.name, isSimplifiedLandmark: true };
+      iskconLod = new THREE.LOD();
+      iskconLod.position.set(lm.x, 0, lm.z);
+      iskconLod.userData = {
+        id: lm.id,
+        name: lm.name,
+        isSimplifiedLandmark: false,
+        source: 'Procedural Sompura/Khamira GLB (LOD0/LOD1/LOD2 + Compound)',
+      };
+      group.add(iskconLod);
 
-      // Courtyard plinth & stepped entrance
-      const plinth = new THREE.Mesh(new THREE.BoxGeometry(20, 1.2, 20), stoneMat);
-      plinth.position.y = 0.6;
-      const band = new THREE.Mesh(new THREE.BoxGeometry(20.4, 0.35, 20.4), trimMat);
-      band.position.y = 1.25;
+      // Immediate lightweight placeholder while GLBs stream in
+      const placeholder = new THREE.Mesh(
+        new THREE.BoxGeometry(24, 18, 20),
+        new THREE.MeshStandardMaterial({ color: 0xe8dabe, roughness: 0.8 })
+      );
+      placeholder.position.y = 9;
+      iskconLod.addLevel(placeholder, 0);
 
-      // Main mandap hall & entrance portico
-      const hall = new THREE.Mesh(new THREE.BoxGeometry(14, 5.2, 14), stoneMat);
-      hall.position.y = 3.8;
-      const portico = new THREE.Mesh(new THREE.BoxGeometry(6.5, 4.2, 3.5), trimMat);
-      portico.position.set(0, 3.3, 8.2);
+      if (typeof window !== 'undefined') {
+        const prep = (sc, castShadow = true) => {
+          const clone = sc.clone(true);
+          clone.traverse((c) => {
+            if (c.isMesh) {
+              c.castShadow = castShadow;
+              c.receiveShadow = true;
+              if (c.material?.name === 'flag') c.material.side = THREE.DoubleSide;
+              if (c.material?.name === 'lamp') lampMaterials.push(c.material);
+            }
+          });
+          return clone;
+        };
 
-      // Multi-tiered stepped shikhara + kalash
-      const tier1 = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 5.2, 3.2, 8), stoneMat);
-      tier1.position.y = 8.0;
-      const tier2 = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 4.0, 3.2, 8), domeMat);
-      tier2.position.y = 11.2;
-      const tier3 = new THREE.Mesh(new THREE.ConeGeometry(2.6, 3.8, 8), domeMat);
-      tier3.position.y = 14.7;
-      const kalash = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.42, 1.6, 8), goldMat);
-      kalash.position.y = 17.3;
+        Promise.all([
+          loadGlbOnce('/models/landmarks/iskcon/iskcon_ahmedabad_lod0.glb'),
+          loadGlbOnce('/models/landmarks/iskcon/iskcon_ahmedabad_lod1.glb'),
+          loadGlbOnce('/models/landmarks/iskcon/iskcon_ahmedabad_lod2.glb'),
+          loadGlbOnce('/models/landmarks/iskcon/iskcon_compound.glb'),
+        ])
+          .then(([s0, s1, s2, sComp]) => {
+            // Replace placeholder with true 3-tier LOD
+            while (iskconLod.levels.length) {
+              const lvl = iskconLod.levels[0];
+              iskconLod.removeLevel(lvl.distance);
+              iskconLod.remove(lvl.object);
+            }
+            iskconLod.addLevel(prep(s0, true), 0);
+            iskconLod.addLevel(prep(s1, true), 160);
+            iskconLod.addLevel(prep(s2, false), 360);
 
-      // Four corner chhatri domes
-      for (const [cx, cz] of [[-5.2, -5.2], [5.2, -5.2], [-5.2, 5.2], [5.2, 5.2]]) {
-        const ch = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2.4, 8), domeMat);
-        ch.position.set(cx, 7.6, cz);
-        m.add(ch);
+            compoundGroup = prep(sComp, true);
+            compoundGroup.position.set(lm.x, 0, lm.z);
+            group.add(compoundGroup);
+          })
+          .catch((err) => {
+            console.warn('ISKCON GLB LOD load failed, keeping placeholder:', err);
+          });
       }
 
-      m.add(plinth, band, hall, portico, tier1, tier2, tier3, kalash);
-      group.add(m);
       placed.push(lm.name);
     }
   }
 
-  return { group, placed };
+  function setNightMode(isNight) {
+    for (const mat of lampMaterials) {
+      mat.emissiveIntensity = isNight ? 2.2 : 0.4;
+    }
+  }
+
+  return { group, placed, iskconLod, setNightMode };
 }

@@ -292,12 +292,18 @@ body.is-mobile .desktop-only {
 
 /* 5. Immersive Landscape Driving Touch Controls (Clean: Steering left | Gas + Brake + HB right) */
 body.is-mobile #touch-controls {
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  padding: 0 calc(14px + env(safe-area-inset-right, 0px)) 0 calc(14px + env(safe-area-inset-left, 0px));
+  bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+  padding: 0 calc(10px + env(safe-area-inset-right, 0px)) 0 calc(10px + env(safe-area-inset-left, 0px));
 }
 
-body.is-mobile #touch-controls button,
-body.is-mobile .virtual-wheel {
+body.is-mobile .touch-left {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+body.is-mobile #touch-controls button {
   background: rgba(18, 21, 25, 0.62);
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
@@ -536,9 +542,10 @@ body.is-mobile .wheel-horn-btn.active {
 }
 
 body.is-mobile .mob-light-cluster {
-  display: flex;
-  gap: 5px;
-  margin-bottom: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, 32px);
+  gap: 4px;
+  margin-bottom: 4px;
   pointer-events: auto;
 }
 

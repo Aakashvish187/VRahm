@@ -622,12 +622,6 @@
   <button id="mob-enter-car-btn" type="button" class="mob-enter-car-pill" hidden>🚗 ENTER CAR</button>
   <div id="touch-controls" hidden>
     <div class="touch-left">
-      <div id="mob-light-cluster" class="mob-light-cluster" aria-label="Signals and Lights">
-        <button id="mob-sig-left" type="button" class="sig-btn" aria-label="Left Turn Signal">◀</button>
-        <button id="mob-sig-hazard" type="button" class="sig-btn" aria-label="Hazard Lights">⚠</button>
-        <button id="mob-sig-right" type="button" class="sig-btn" aria-label="Right Turn Signal">▶</button>
-        <button id="mob-lights-btn" type="button" class="sig-btn" aria-label="Headlights">☀</button>
-      </div>
       <div id="touch-steer-buttons" style="display:flex;gap:10px;align-items:center" hidden>
         <button data-k="l" class="steer-btn" aria-label="Steer Left">&#9664;</button>
         <button data-k="r" class="steer-btn" aria-label="Steer Right">&#9654;</button>
@@ -638,6 +632,12 @@
           <img src="/assets/cockpit/steering-wheel.png" class="wheel-img" draggable="false" alt="Steering Wheel">
         </div>
         <button id="wheel-horn-btn" type="button" data-k="horn" class="wheel-horn-btn" aria-label="Car Horn"></button>
+      </div>
+      <div id="mob-light-cluster" class="mob-light-cluster" aria-label="Signals and Lights">
+        <button id="mob-sig-left" type="button" class="sig-btn" aria-label="Left Turn Signal">◀</button>
+        <button id="mob-sig-right" type="button" class="sig-btn" aria-label="Right Turn Signal">▶</button>
+        <button id="mob-sig-hazard" type="button" class="sig-btn" aria-label="Hazard Lights">⚠</button>
+        <button id="mob-lights-btn" type="button" class="sig-btn" aria-label="Headlights">☀</button>
       </div>
     </div>
     <div class="touch-right">
@@ -964,6 +964,48 @@
       </div>
     </div>
     <div id="fmap-card" class="fmap-card" hidden></div>
+  </div>
+
+  <!-- Phase 38: Destination Completed Notification & Discovery Modals -->
+  <div id="dest-complete-toast" class="dest-complete-toast" hidden>
+    <div class="brand-badge">DESTINATION COMPLETED</div>
+    <div style="font-size:12px;color:var(--ivory-muted);margin-top:4px">You have successfully reached:</div>
+    <div id="dest-complete-name" style="font-size:15px;font-weight:800;margin:2px 0 8px">ISKCON Temple</div>
+    <div class="hud-actions" style="margin:0">
+      <button id="btn-dest-explore">EXPLORE LOCATION</button>
+      <button id="btn-dest-continue" class="secondary">CONTINUE EXPLORING</button>
+    </div>
+  </div>
+
+  <div id="landmark-info-modal" class="modal-backdrop" hidden>
+    <div class="modal-card detail-modal">
+      <div class="geo-drawer-head">
+        <span class="brand-badge">AHMEDABAD LANDMARK</span>
+        <button id="btn-close-landmark" class="mini-btn" aria-label="Close">✕</button>
+      </div>
+      <div id="landmark-info-body" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <div id="dest-discovery-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" style="max-width:680px;max-height:86dvh;display:flex;flex-direction:column">
+      <div class="geo-drawer-head">
+        <div>
+          <div class="brand-badge">EXPLORE AHMEDABAD</div>
+          <h3 style="margin:4px 0 0">Destinations, Landmarks &amp; Properties</h3>
+        </div>
+        <button id="btn-close-dest-disc" class="mini-btn" aria-label="Close">✕</button>
+      </div>
+      <input id="dest-search-input" type="search" placeholder="Search ISKCON, Atal Bridge, properties..." style="margin:10px 0 8px">
+      <div id="dest-cat-tabs" class="hud-actions" style="flex-wrap:wrap;margin-bottom:8px">
+        <button type="button" class="mini-btn" data-dcat="all" style="width:auto;padding:4px 10px">All</button>
+        <button type="button" class="mini-btn secondary" data-dcat="landmarks" style="width:auto;padding:4px 10px">Landmarks</button>
+        <button type="button" class="mini-btn secondary" data-dcat="properties" style="width:auto;padding:4px 10px">Real Estate</button>
+        <button type="button" class="mini-btn secondary" data-dcat="visited" style="width:auto;padding:4px 10px">Visited</button>
+        <button type="button" class="mini-btn secondary" data-dcat="saved" style="width:auto;padding:4px 10px">Saved</button>
+      </div>
+      <div id="dest-discovery-list" class="garage-grid" style="overflow-y:auto;flex:1"></div>
+    </div>
   </div>
 
   <script type="module" src="/src/main.js"></script>

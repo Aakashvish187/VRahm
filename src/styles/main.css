@@ -1663,6 +1663,14 @@ button.secondary:hover {
   background: #9333ea;
   color: #ffffff;
 }
+.fmap-pin-temple {
+  background: #e67e22;
+  color: #ffffff;
+  width: 34px;
+  height: 34px;
+  font-size: 16px;
+  box-shadow: 0 0 12px rgba(230, 126, 34, 0.75);
+}
 .fmap-card {
   position: absolute;
   bottom: max(14px, env(safe-area-inset-bottom));
@@ -1726,4 +1734,26 @@ button.secondary:hover {
   min-height: 42px;
   border-radius: 10px;
   font-weight: 700;
+}
+
+/* Phase 38: Non-blocking Destination Completed Notification */
+.dest-complete-toast {
+  position: fixed;
+  top: calc(74px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 55;
+  width: min(92vw, 390px);
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(18, 22, 27, 0.94);
+  border: 1px solid rgba(217, 70, 239, 0.55);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65);
+  text-align: center;
+  animation: destPopIn 0.25s ease-out;
+}
+
+@keyframes destPopIn {
+  from { opacity: 0; transform: translate(-50%, -10px) scale(0.96); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }

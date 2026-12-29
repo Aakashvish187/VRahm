@@ -76,13 +76,14 @@ export function createFullMapOverlay({
       .setLngLat([lastPlayerLatLng.lng, lastPlayerLatLng.lat])
       .addTo(map);
 
-    // Verified Landmark markers (Purple)
+    // Verified Landmark markers (Purple, with dedicated Saffron Temple pin for ISKCON)
     for (const lm of AHMEDABAD_LANDMARKS) {
       const el = document.createElement('button');
       el.type = 'button';
-      el.className = 'fmap-pin fmap-pin-landmark';
+      const isTemple = lm.id === 'lm-iskcon';
+      el.className = `fmap-pin ${isTemple ? 'fmap-pin-temple' : 'fmap-pin-landmark'}`;
       el.title = lm.name;
-      el.textContent = '★';
+      el.textContent = isTemple ? '🛕' : '★';
       el.onclick = (e) => {
         e.stopPropagation();
         showCard({

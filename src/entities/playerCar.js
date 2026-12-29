@@ -154,6 +154,9 @@ export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColo
     get anchors() {
       return model.cameraAnchors;
     },
+    get profile() {
+      return physics.profile;
+    },
     pool,
     update,
     setVehicle,

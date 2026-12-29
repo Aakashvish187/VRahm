@@ -21,6 +21,9 @@ import { createRoutePlanner } from './geo/routePlanner.js';
 import { createNavigationMinimap } from './geo/navigationMinimap.js';
 import { createFullMapOverlay } from './ui/fullMapOverlay.js';
 import { createPropertyStore } from './data/propertyStore.js';
+import { createDestinationRegistry } from './data/destinationRegistry.js';
+import { createDestinationJourney } from './gameplay/destinationJourney.js';
+import { createDestinationDiscoveryUI } from './ui/destinationDiscoveryUI.js';
 import { createCustomerStore } from './customer/customerStore.js';
 import { createCustomerAccountUI } from './ui/customerAccountUI.js';
 import { createMobileShell } from './ui/mobileShell.js';
@@ -384,6 +387,7 @@ async function init() {
       onVehicleSelected: (vehId) => {
         radioManager.setVehicle(vehId);
         audioPanel?.sync();
+        camSys.snapToCar(player.mesh, player.anchors, player.profile);
       },
     });
 
@@ -812,6 +816,59 @@ async function init() {
     };
 
     $('btn-cam').onclick = switchCamera;
+    const destinationRegistry = createDestinationRegistry(propertyStore);
+    let destUI = null;
+    const destJourney = createDestinationJourney({
+      routePlanner,
+      destinationRegistry,
+      onRouteReady: (res, dest) => {
+        mapLibre.drawRoutePolyline(res?.latLngPoints || []);
+        fullMap?.drawRoute(res?.latLngPoints || []);
+        if (!res?.playable) {
+          showFeedback(res?.reason || `${dest.name} is outside 3D playable bounds`, 'warn');
+        }
+      },
+      onArrived: (dest) => {
+        mapLibre.drawRoutePolyline([]);
+        fullMap?.drawRoute([]);
+        $('hud-route').hidden = true;
+        const turnBanner = $('gps-turn-banner');
+        if (turnBanner) turnBanner.hidden = true;
+        audio.playParkingSuccess();
+        voiceNav.speak(`Destination completed. You have reached ${dest.name}.`, { priority: 'high' });
+        destUI?.showArrivalNotification(dest);
+      },
+    });
+    function navigateToDestination(rawDest) {
+      const resolved = (rawDest?.id && destinationRegistry.getById(rawDest.id)) || rawDest;
+      const res = destJourney.selectDestination(resolved, player.mesh.position);
+      if (res.playable && !missionManager.getActiveMission()) {
+        if (resolved.destinationType === 'property' || resolved.propertyRef || resolved.parkingX != null) {
+          activePropertyDest = resolved.propertyRef || resolved;
+          activePropertyParked = false;
+          const px = Number.isFinite(resolved.parkingX) ? resolved.parkingX : resolved.x;
+          const pz = Number.isFinite(resolved.parkingZ) ? resolved.parkingZ : resolved.z;
+          parking.activate(px, pz, 0);
+        } else {
+          activePropertyDest = null;
+          activePropertyParked = false;
+          parking.deactivate();
+        }
+        voiceNav.speak(`Route set to ${resolved.name}. Distance ${res.route.distanceMeters} meters.`, { priority: 'high' });
+      }
+      setLegacyMode('drive');
+    }
+    destUI = createDestinationDiscoveryUI({
+      destinationRegistry,
+      getPlayerPos: () => player.mesh.position,
+      onNavigate: navigateToDestination,
+      onOpenProperty: (proj) => propUI.openShowcase(proj),
+      onContinueExploring: () => {
+        destJourney.completeAndContinue();
+        showFeedback('Ready for next destination', 'info');
+      },
+      onMarkExploring: () => destJourney.markExploring(),
+    });
     let activePropertyDest = null;
     let activePropertyParked = false;
     let customerUI = null;
@@ -820,21 +877,10 @@ async function init() {
       customerStore,
       onOpenAccount: (tab) => customerUI?.open(tab),
       onNavigateTo: (dest) => {
-        const preview = routePlanner.setRoute(player.mesh.position, dest);
-        mapLibre.drawRoutePolyline(preview.latLngPoints);
-        fullMap?.drawRoute(preview.latLngPoints);
-        if (preview.playable && !missionManager.getActiveMission()) {
-          activePropertyDest = dest;
-          activePropertyParked = false;
-          const px = Number.isFinite(dest.parkingX) ? dest.parkingX : dest.x;
-          const pz = Number.isFinite(dest.parkingZ) ? dest.parkingZ : dest.z;
-          parking.activate(px, pz, 0);
-        }
-        if (preview.playable) {
+        navigateToDestination(dest);
+        if (dest?.id) {
           trackEvent({ eventType: 'navigation_started', propertyId: dest.id || dest.name, builderId: dest.builderId, locality: dest.locality });
-          voiceNav.speak(`Route set to ${dest.name}. Distance ${preview.distanceMeters} meters.`, { priority: 'high' });
         }
-        setLegacyMode('drive');
       },
       onViewOn3DMap: (proj) => {
         setLegacyMode('map');
@@ -878,23 +924,7 @@ async function init() {
       propertyStore,
       routePlanner,
       city,
-      onNavigateTo: (dest) => {
-        const preview = routePlanner.setRoute(player.mesh.position, dest);
-        mapLibre.drawRoutePolyline(preview.latLngPoints);
-        fullMap?.drawRoute(preview.latLngPoints);
-        fullMap?.drawRoute(preview.latLngPoints);
-        if (preview.playable && !missionManager.getActiveMission()) {
-          activePropertyDest = dest.property || dest;
-          activePropertyParked = false;
-          const px = Number.isFinite(dest.property?.parkingX) ? dest.property.parkingX : dest.x;
-          const pz = Number.isFinite(dest.property?.parkingZ) ? dest.property.parkingZ : dest.z;
-          parking.activate(px, pz, 0);
-        }
-        if (preview.playable) {
-          voiceNav.speak(`Route set to ${dest.name}. Distance ${preview.distanceMeters} meters.`, { priority: 'high' });
-        }
-        setLegacyMode('drive');
-      },
+      onNavigateTo: (dest) => navigateToDestination(dest.property || dest),
       onViewProperty: (proj) => propUI.openShowcase(proj),
       onSelectBuilding: (rec) => properties.highlightBuilding(rec),
     });
@@ -1170,6 +1200,18 @@ async function init() {
         return;
       }
 
+      const lmHit = raycaster.intersectObjects(landmarks3D.group.children, true)[0];
+      if (lmHit) {
+        let obj = lmHit.object;
+        while (obj && !obj.userData?.id && obj.parent) obj = obj.parent;
+        const lmId = obj?.userData?.id || 'lm-iskcon';
+        const dRec = destinationRegistry.getById(lmId);
+        if (dRec) {
+          destUI.openDestinationInfo(dRec);
+          return;
+        }
+      }
+
       const bldgHit = raycaster.intersectObjects(city.buildingMeshes, false)[0];
       if (bldgHit) {
         const rec = city.findBuildingAt(bldgHit.point.x, bldgHit.point.z);
@@ -1271,6 +1313,7 @@ async function init() {
         const tod = timeOfDay.update(dt);
         player.setNightLights(tod.isNight, settingsStore.get().graphics !== 'low');
         traffic.setNightMode(tod.isNight);
+        landmarks3D.setNightMode(tod.isNight);
         player.setIndicators(currentIndicator, now);
 
         const inp = input.getState();
@@ -1362,7 +1405,10 @@ async function init() {
             hud.updateScore(scoring.getLiveScore());
           }
 
-          camSys.update(dt, player.mesh, state.anchors, state.speedKmh, city.solid);
+          if (state.impactStrength > 0.08) {
+            camSys.addShake(state.impactStrength * 0.35);
+          }
+          camSys.update(dt, player.mesh, state.anchors, state.speedKmh, city.solid, player.profile);
           // Hide seated minifigure head when in first-person Cockpit camera
           const seatAnchor = player.mesh.children.find((c) => c !== player.mesh.children[0] && c.scale.x < 0.8);
           if (seatAnchor) seatAnchor.visible = avatar.isInVehicle() && camSys.getMode().id !== 'dashboard';
@@ -1384,6 +1430,7 @@ async function init() {
           }
 
           const prog = routePlanner.getProgress(state.position, state.angle);
+          destJourney.update(state.position, state.speedKmh);
           const turnBanner = $('gps-turn-banner');
           if (prog) {
             navMinimap.update(state.position, state.angle, prog.activePoints, prog.closestIdx, prog.destPos);

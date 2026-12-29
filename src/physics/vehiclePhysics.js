@@ -74,6 +74,7 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
   let driftMode = false;
   let currentElevationY = 0;
   let smoothThrottle = 0;
+  let collisionCooldown = 0;
 
   const state = {
     x: startPos.x,
@@ -192,28 +193,62 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     const hw = profile.width * 0.48;
     const hl = profile.length * 0.48;
 
-    // 6-point OBB perimeter against building footprints
+    // 8-point OBB perimeter against building footprints (with corner localX/localZ & normal)
     const sampleOffsets = [
       [0, hl],
-      [-hw, hl * 0.85],
-      [hw, hl * 0.85],
-      [-hw, -hl * 0.85],
-      [hw, -hl * 0.85],
+      [-hw, hl * 0.88],
+      [hw, hl * 0.88],
+      [-hw, 0],
+      [hw, 0],
+      [-hw, -hl * 0.88],
+      [hw, -hl * 0.88],
       [0, -hl],
     ];
     for (const [lx, lz] of sampleOffsets) {
       const wx = nx + lx * cosA + lz * sinA;
       const wz = nz - lx * sinA + lz * cosA;
-      if (solid(wx, wz)) return 'building';
+      if (solid(wx, wz)) {
+        const dx = nx - wx;
+        const dz = nz - wz;
+        const len = Math.hypot(dx, dz) || 1;
+        return {
+          type: 'building',
+          nx: dx / len,
+          nz: dz / len,
+          localX: lx,
+          localZ: lz,
+          hitObj: null,
+        };
+      }
     }
 
-    // Traffic bounding radius check (skip hidden/pooled vehicles)
+    // Traffic bounding box/radius check with corner-aware normal
     for (const o of trafficList) {
       if (!o.m.visible) continue;
       const q = o.m.position;
-      const dx = q.x - nx;
-      const dz = q.z - nz;
-      if (dx * dx + dz * dz < 6.2) return 'traffic';
+      const dx = nx - q.x;
+      const dz = nz - q.z;
+      const minSep = (profile.width + (o.spec?.width || 1.8)) * 0.5 + 0.65;
+      const dSq = dx * dx + dz * dz;
+      if (dSq < minSep * minSep) {
+        const dist = Math.sqrt(dSq) || 0.01;
+        const worldNx = dx / dist;
+        const worldNz = dz / dist;
+        // Contact point relative to player car local frame (+Z forward, +X left)
+        const relX = q.x - nx;
+        const relZ = q.z - nz;
+        const localX = relX * cosA - relZ * sinA;
+        const localZ = relX * sinA + relZ * cosA;
+        return {
+          type: 'traffic',
+          nx: worldNx,
+          nz: worldNz,
+          localX,
+          localZ,
+          penetration: Math.max(0.05, minSep - dist),
+          hitObj: o,
+        };
+      }
     }
     return null;
   }
@@ -281,33 +316,33 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
           ? ratios[0]
           : 0;
 
-    if (handbrake) {
+    // Brake-first priority: Brake ALWAYS slows the vehicle; Reverse only accelerates via Accelerator in R
+    if (effectiveHandbrake) {
       state.braking = true;
       accel = -Math.sign(vForward) * profile.handbrakeDecel;
-      if (speedAbs < 0.4) vForward = 0;
-    } else if (throttle > 0) {
-      if (vForward < -0.5 && transmissionMode === 'AUTO') {
-        state.braking = true;
-        accel = profile.brakeForce;
-      } else if (state.gearIndex === -1) {
-        state.reversing = true;
-        accel = -profile.engineForce * 0.65 * throttle;
-      } else if (state.gearIndex === 0 || clutchHeld) {
-        accel = 0; // Neutral or clutch held: engine disconnects from wheels
+      if (speedAbs < 0.45) vForward = 0;
+    } else if (brakeInput > 0) {
+      state.braking = true;
+      if (speedAbs > 0.35) {
+        accel = -Math.sign(vForward) * profile.brakeForce * brakeInput;
       } else {
-        // Torque multiplied by gear ratio, tapered near redline
+        vForward = 0;
+        accel = 0;
+      }
+    } else if (throttle > 0) {
+      if (state.gearIndex === -1) {
+        state.reversing = true;
+        accel = -profile.engineForce * 0.72 * throttle;
+      } else if (state.gearIndex === 0 || clutchHeld) {
+        accel = 0; // Neutral / Park / Clutch held: zero propulsion
+      } else {
         const gearFactor = Math.min(1.65, activeRatio / 1.45);
         const revLimiter = state.rpm >= profile.maxRpm * 0.97 ? 0.05 : 1.0;
         accel = throttle * profile.engineForce * gearFactor * revLimiter;
       }
-    } else if (brakeInput > 0) {
-      if (vForward > 0.5) {
-        state.braking = true;
-        accel = -profile.brakeForce * brakeInput;
-      } else if (transmissionMode === 'AUTO' || state.gearIndex === -1) {
-        state.reversing = true;
-        accel = -profile.engineForce * 0.55 * brakeInput;
-      }
+    }
+    if (state.gearIndex === -1 && vForward < -0.1) {
+      state.reversing = true;
     }
 
     // Rolling + aero + off-road drag
@@ -363,27 +398,74 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     const nextX = state.x + nextVx * dt;
     const nextZ = state.z + nextVz * dt;
 
-    // Multi-point OBB collision check
+    // Anti-tunneling sub-stepped OBB collision check & physical impulse response
+    collisionCooldown = Math.max(0, collisionCooldown - dt);
     state.collided = false;
     state.collidedType = null;
-    const hitType = checkCarCollision(nextX, nextZ, nextAngle, solid, trafficList);
-    if (hitType) {
-      state.collided = true;
-      state.collidedType = hitType;
-      // Damp velocity and allow slight slide along free axis
-      if (!checkCarCollision(nextX, state.z, nextAngle, solid, trafficList)) {
-        state.x = nextX;
-        state.vx = nextVx * 0.25;
-        state.vz = -nextVz * 0.2;
-      } else if (!checkCarCollision(state.x, nextZ, nextAngle, solid, trafficList)) {
-        state.z = nextZ;
-        state.vx = -nextVx * 0.2;
-        state.vz = nextVz * 0.25;
-      } else {
-        state.vx = -nextVx * 0.25;
-        state.vz = -nextVz * 0.25;
+    state.impactStrength = 0;
+
+    const stepDist = Math.hypot(nextVx * dt, nextVz * dt);
+    const subSteps = stepDist > 0.9 ? Math.min(4, Math.ceil(stepDist / 0.9)) : 1;
+    let resolvedX = state.x;
+    let resolvedZ = state.z;
+    let hit = null;
+    for (let sIdx = 1; sIdx <= subSteps; sIdx++) {
+      const tx = state.x + (nextVx * dt * sIdx) / subSteps;
+      const tz = state.z + (nextVz * dt * sIdx) / subSteps;
+      const cand = checkCarCollision(tx, tz, nextAngle, solid, trafficList);
+      if (cand) {
+        hit = cand;
+        break;
       }
-      state.angle = nextAngle;
+      resolvedX = tx;
+      resolvedZ = tz;
+    }
+
+    if (hit) {
+      state.collided = true;
+      state.collidedType = hit.type;
+      const vn = nextVx * hit.nx + nextVz * hit.nz; // negative when moving into obstacle
+      const impactSpeed = Math.max(0, -vn);
+      const severity = Math.min(1, impactSpeed / 22);
+      state.impactStrength = collisionCooldown <= 0 ? severity : 0;
+
+      // Restitution: light contact (<4.5 m/s) minimal rebound, medium/heavy controlled bounce
+      const restitution = impactSpeed < 4.5 ? 0.14 : impactSpeed < 13 ? 0.28 : 0.36;
+      let outVx = nextVx;
+      let outVz = nextVz;
+      if (vn < 0) {
+        outVx -= (1 + restitution) * vn * hit.nx;
+        outVz -= (1 + restitution) * vn * hit.nz;
+      }
+      // Tangential friction & speed reduction proportional to impact
+      const damp = impactSpeed < 4.5 ? 0.85 : impactSpeed < 13 ? 0.58 : 0.38;
+      outVx *= damp;
+      outVz *= damp;
+
+      // Separate vehicle out of obstacle to prevent embedding
+      const pushOut = hit.penetration ? hit.penetration + 0.08 : 0.18;
+      state.x = resolvedX + hit.nx * pushOut;
+      state.z = resolvedZ + hit.nz * pushOut;
+      state.vx = outVx;
+      state.vz = outVz;
+
+      // Corner-to-corner yaw disturbance based on local contact offset (FL vs FR opposite kick)
+      const cornerFactor = Math.max(-1, Math.min(1, hit.localX / Math.max(0.4, profile.width * 0.5)));
+      const yawKick = -cornerFactor * severity * 0.16 * (hit.localZ >= 0 ? 1 : -1);
+      state.angle = nextAngle + (collisionCooldown <= 0 ? yawKick : 0);
+
+      // Re-sync forwardSpeed after impulse
+      const rSin = Math.sin(state.angle);
+      const rCos = Math.cos(state.angle);
+      vForward = state.vx * rSin + state.vz * rCos;
+
+      // Apply reaction to struck AI traffic vehicle
+      if (hit.hitObj && collisionCooldown <= 0) {
+        hit.hitObj.speed = Math.max(0, (hit.hitObj.speed || 0) * 0.2);
+        const sideSign = hit.localX >= 0 ? -1 : 1;
+        hit.hitObj.laneShift = Math.max(-2.0, Math.min(2.0, (hit.hitObj.laneShift || 0) + sideSign * (0.4 + severity * 0.9)));
+      }
+      if (collisionCooldown <= 0) collisionCooldown = 0.12;
     } else {
       state.x = nextX;
       state.z = nextZ;
