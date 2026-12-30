@@ -1,12 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCityMaterials } from './materials.js';
-import { getSuppressedOsmIds, getSuppressedOsmIndices } from '../data/landmarkRegistry.js';
-import { appendBuildingArchitecture } from './buildingArchitecture.js';
-import {
-  createDisplacedTerrainLOD,
-  createDisplacedStoneGeometry,
-} from '../graphics/materials/TerrainDisplacement.js';
 
 const CHUNK_SIZE = 350;
 
@@ -74,9 +68,13 @@ export function buildCity(scene, data, osmMeta = null) {
   const bMeta = osmMeta?.bMeta || [];
   const rMeta = osmMeta?.rMeta || [];
 
-  // Distance-based LOD displaced terrain (never intersects roads, buildings, or landmarks)
-  const terrainLod = createDisplacedTerrainLOD(mats.ground);
-  scene.add(terrainLod);
+  // Wide ground plane covering full Bodakdev dataset bounds
+  const groundGeo = new THREE.PlaneGeometry(9000, 9000);
+  groundGeo.rotateX(-Math.PI / 2);
+  const groundMesh = new THREE.Mesh(groundGeo, mats.ground);
+  groundMesh.position.y = -0.35;
+  groundMesh.receiveShadow = true;
+  scene.add(groundMesh);
 
   // Spatial chunks: key -> { cx, cz, group, bins: Map<matKey, BufferGeometry[]> }
   const chunks = new Map();
@@ -131,47 +129,6 @@ export function buildCity(scene, data, osmMeta = null) {
   const nodes = {};
   const treeCandidates = [];
   const lampCandidates = [];
-  const drainCandidates = [];
-  const manholeCandidates = [];
-  const reflectorCandidates = [];
-  const barrierCandidates = [];
-
-  // Spatial index of every carriageway, so footpaths/curbs are never laid on top of another road
-  const roadGrid = new Map();
-  data.r.forEach(([w, flat], rIdx) => {
-    const a = toVec2List(flat);
-    for (let i = 1; i < a.length; i++) {
-      const s = { rIdx, w, ax: a[i - 1].x, ay: a[i - 1].y, bx: a[i].x, by: a[i].y };
-      for (let gx = Math.floor((Math.min(s.ax, s.bx) - w) / 40); gx <= Math.floor((Math.max(s.ax, s.bx) + w) / 40); gx++)
-        for (let gy = Math.floor((Math.min(s.ay, s.by) - w) / 40); gy <= Math.floor((Math.max(s.ay, s.by) + w) / 40); gy++) {
-          const k = `${gx},${gy}`;
-          if (!roadGrid.has(k)) roadGrid.set(k, []);
-          roadGrid.get(k).push(s);
-        }
-    }
-  });
-  function onOtherRoad(x, y, rIdx, pad) {
-    for (const s of roadGrid.get(`${Math.floor(x / 40)},${Math.floor(y / 40)}`) || []) {
-      if (s.rIdx === rIdx || s.w <= 3) continue;
-      const dx = s.bx - s.ax, dy = s.by - s.ay;
-      const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (y - s.ay) * dy) / (dx * dx + dy * dy || 1)));
-      if (Math.hypot(x - s.ax - dx * t, y - s.ay - dy * t) < s.w / 2 + pad) return true;
-    }
-    return false;
-  }
-
-  function isOnRoad(x, z, pad = 0) {
-    return onOtherRoad(x, -z, -1, pad);
-  }
-
-  function isBuildingOnCarriageway(pts, cx, cz) {
-    if (onOtherRoad(cx, -cz, -1, -0.5)) return true;
-    let deepHits = 0;
-    for (const pt of pts) {
-      if (onOtherRoad(pt.x, pt.y, -1, -1.2)) deepHits++;
-    }
-    return deepHits >= 2 && deepHits >= Math.ceil(pts.length * 0.5);
-  }
 
   data.r.forEach(([w, flat], rIdx) => {
     const rm = rMeta[rIdx] || null;
@@ -191,178 +148,45 @@ export function buildCity(scene, data, osmMeta = null) {
       const midX = (p0.x + p1.x) / 2;
       const midY = (p0.y + p1.y) / 2;
 
-      // Main road segment with world-scale seamless UVs
-      const segW = segLen + w * 0.35;
-      const roadGeo = new THREE.PlaneGeometry(segW, w);
-      const uvAttr = roadGeo.attributes.uv;
-      const uvScale = 0.085;
-      for (let u = 0; u < uvAttr.count; u++) {
-        uvAttr.setXY(u, uvAttr.getX(u) * segW * uvScale, uvAttr.getY(u) * w * uvScale);
-      }
+      // Main road segment
+      const roadGeo = new THREE.PlaneGeometry(segLen + w * 0.35, w);
       roadGeo.rotateZ(angle);
       roadGeo.translate(midX, midY, 0);
       pushToChunk(roadGeo, matKey, y, midX, -midY);
 
-      // Speed-breaker markings on collector roads (8m..14m)
-      if (w >= 8 && w < 14 && segLen >= 28 && !rm?.bridge && rIdx % 3 === 0) {
-        const nx = -dy / segLen;
-        const ny = dx / segLen;
-        const sbCount = Math.max(3, Math.floor((w - 1.5) / 1.8));
-        for (let sb = 0; sb < sbCount; sb++) {
-          const lat = (sb - (sbCount - 1) / 2) * 1.65;
-          const sbGeo = new THREE.PlaneGeometry(0.95, 0.7);
-          sbGeo.rotateZ(angle);
-          sbGeo.translate(midX + nx * lat, midY + ny * lat, 0);
-          pushToChunk(sbGeo, 'yellowMarking', y + 0.017, midX, -midY);
-        }
-      }
-
-      // Major roads (w >= 10): sidewalks, curbs, lane boundaries, markings, streetlights & trees
+      // Major roads (w >= 10): add sidewalks, dashed center line, streetlights & trees
       if (w >= 10) {
         const swWidth = 2.0;
         const swOffset = w / 2 + swWidth / 2;
         const nx = -dy / segLen;
         const ny = dx / segLen;
 
-        // One-way carriageways (India drives on the left): footpath on the outer, left side only
-        const oneway = rm?.oneway === 'yes';
-        const pieces = Math.max(1, Math.ceil(segLen / 12));
-        const pLen = segLen / pieces;
-        for (const side of oneway ? [1] : [-1, 1]) {
-          for (let k = 0; k < pieces; k++) {
-            const t = (k + 0.5) / pieces;
-            const bx = p0.x + dx * t;
-            const by = p0.y + dy * t;
-            const sx = bx + nx * swOffset * side;
-            const sy = by + ny * swOffset * side;
-            if (onOtherRoad(sx, sy, rIdx, swWidth / 2)) continue;
-            const swGeo = new THREE.BoxGeometry(pLen + 0.3, swWidth, 0.16);
-            swGeo.rotateZ(angle);
-            swGeo.translate(sx, sy, 0.06);
-            pushToChunk(swGeo, 'sidewalk', 0, sx, -sy);
-
-            // Black/white striped Indian roadside curb
-            const curbGeo = new THREE.BoxGeometry(pLen + 0.1, 0.26, 0.18);
-            const curbUv = curbGeo.attributes.uv;
-            for (let u = 0; u < curbUv.count; u++) {
-              curbUv.setX(u, curbUv.getX(u) * Math.max(1, Math.round(pLen / 2.5)));
-            }
-            curbGeo.rotateZ(angle);
-            curbGeo.translate(bx + nx * (w / 2 + 0.13) * side, by + ny * (w / 2 + 0.13) * side, 0.08);
-            pushToChunk(curbGeo, 'curb', 0, bx, -by);
-          }
-        }
-        // Solid white lane boundary inset 0.55m from both edges
         for (const side of [-1, 1]) {
-          const edgeGeo = new THREE.PlaneGeometry(Math.max(1, segLen - 2), 0.16);
-          edgeGeo.rotateZ(angle);
-          edgeGeo.translate(
-            midX + nx * (w / 2 - 0.55) * side,
-            midY + ny * (w / 2 - 0.55) * side,
-            0
+          const swGeo = new THREE.BoxGeometry(segLen + w * 0.25, swWidth, 0.16);
+          swGeo.rotateZ(angle);
+          swGeo.translate(
+            midX + nx * swOffset * side,
+            midY + ny * swOffset * side,
+            0.06
           );
-          pushToChunk(edgeGeo, 'laneMarking', y + 0.014, midX, -midY);
+          pushToChunk(swGeo, 'sidewalk', 0, midX, -midY);
         }
 
-        // Raised road divider + cat's-eye reflectors on wide arterial roads >= 16m
-        if (w >= 16 && segLen >= 18 && !rm?.bridge && !oneway) {
-          const divLen = Math.max(4, segLen - 8);
-          const divGeo = new THREE.BoxGeometry(divLen, 0.36, 0.24);
-          divGeo.rotateZ(angle);
-          divGeo.translate(midX, midY, 0.12);
-          pushToChunk(divGeo, 'divider', 0, midX, -midY);
-
-          // Multi-lane dashed lane dividers at ±w/4
-          const dashStep = 9;
-          const count = Math.floor(segLen / dashStep);
-          for (const laneSide of [-1, 1]) {
-            const laneOff = (w / 4) * laneSide;
-            for (let d = 0; d < count; d++) {
-              const t = (d + 0.5) / Math.max(1, count);
-              const lx = p0.x + dx * t + nx * laneOff;
-              const ly = p0.y + dy * t + ny * laneOff;
-              const dashGeo = new THREE.PlaneGeometry(3.8, 0.18);
-              dashGeo.rotateZ(angle);
-              dashGeo.translate(lx, ly, 0);
-              pushToChunk(dashGeo, 'laneMarking', y + 0.015, lx, -ly);
-            }
-          }
-
-          // Cat's-eye reflectors along divider
-          const refCount = Math.floor(divLen / 12);
-          for (let rf = 0; rf < refCount; rf++) {
-            const t = (rf + 0.5) / Math.max(1, refCount);
-            reflectorCandidates.push({
-              x: p0.x + dx * t,
-              z: -(p0.y + dy * t),
-              y: 0.25,
-              angle,
-            });
-          }
-        } else {
-          const dashStep = 9;
-          const dashLen = 4;
-          const count = Math.floor(segLen / dashStep);
-          for (let d = 0; d < count; d++) {
-            const t = (d + 0.5) / Math.max(1, count);
-            const lx = p0.x + dx * t;
-            const ly = p0.y + dy * t;
-            const dashGeo = new THREE.PlaneGeometry(dashLen, 0.22);
-            dashGeo.rotateZ(angle);
-            dashGeo.translate(lx, ly, 0);
-            pushToChunk(dashGeo, 'laneMarking', y + 0.015, lx, -ly);
-          }
+        // Dashed center markings
+        const dashStep = 9;
+        const dashLen = 4;
+        const count = Math.floor(segLen / dashStep);
+        for (let d = 0; d < count; d++) {
+          const t = (d + 0.5) / Math.max(1, count);
+          const lx = p0.x + dx * t;
+          const ly = p0.y + dy * t;
+          const dashGeo = new THREE.PlaneGeometry(dashLen, 0.22);
+          dashGeo.rotateZ(angle);
+          dashGeo.translate(lx, ly, 0);
+          pushToChunk(dashGeo, 'laneMarking', y + 0.015, lx, -ly);
         }
 
-        // Roadside parallel parking bay markings on 12m..15.9m commercial/collector roads
-        if (w >= 12 && w < 16 && segLen >= 26 && !rm?.bridge) {
-          const bayStep = 6.0;
-          const bays = Math.min(4, Math.floor((segLen - 12) / bayStep));
-          for (let b = 0; b <= bays; b++) {
-            const distFromStart = 6 + b * bayStep;
-            const t = distFromStart / segLen;
-            const bx = p0.x + dx * t + nx * (w / 2 - 1.3);
-            const by = p0.y + dy * t + ny * (w / 2 - 1.3);
-            const tickGeo = new THREE.PlaneGeometry(0.16, 1.4);
-            tickGeo.rotateZ(angle);
-            tickGeo.translate(bx, by, 0);
-            pushToChunk(tickGeo, 'laneMarking', y + 0.015, bx, -by);
-          }
-        }
-
-        // Zebra crossing + stop line + direction arrow near major arterial intersections
-        if (w >= 14 && segLen >= 24 && !rm?.bridge) {
-          const ux = dx / segLen;
-          const uy = dy / segLen;
-          const zx = p1.x - ux * 5.2;
-          const zy = p1.y - uy * 5.2;
-          const stripeCount = Math.max(4, Math.floor((w - 2) / 1.4));
-          for (let s = 0; s < stripeCount; s++) {
-            const lat = (s - (stripeCount - 1) / 2) * 1.25;
-            const stripeGeo = new THREE.PlaneGeometry(2.6, 0.55);
-            stripeGeo.rotateZ(angle);
-            stripeGeo.translate(zx + nx * lat, zy + ny * lat, 0);
-            pushToChunk(stripeGeo, 'laneMarking', y + 0.018, zx, -zy);
-          }
-
-          // Stop line 8.2m before junction
-          const sx = p1.x - ux * 8.2;
-          const sy = p1.y - uy * 8.2;
-          const stopGeo = new THREE.PlaneGeometry(0.55, Math.max(3, w * 0.44));
-          stopGeo.rotateZ(angle);
-          stopGeo.translate(sx + nx * (w * 0.24), sy + ny * (w * 0.24), 0);
-          pushToChunk(stopGeo, 'laneMarking', y + 0.018, sx, -sy);
-
-          // Direction arrow 12.5m before junction
-          const ax = p1.x - ux * 12.5 + nx * (w * 0.24);
-          const ay = p1.y - uy * 12.5 + ny * (w * 0.24);
-          const arrowGeo = new THREE.PlaneGeometry(2.8, 1.3);
-          arrowGeo.rotateZ(angle);
-          arrowGeo.translate(ax, ay, 0);
-          pushToChunk(arrowGeo, 'arrowMarking', y + 0.019, ax, -ay);
-        }
-
-        // Streetlights, drain covers, manholes, barriers & roadside trees (skip on elevated bridge ways)
+        // Streetlights & roadside trees every ~45m
         const propStep = 45;
         const propCount = rm?.bridge ? 0 : Math.floor(segLen / propStep);
         for (let k = 0; k < propCount; k++) {
@@ -375,30 +199,11 @@ export function buildCity(scene, data, osmMeta = null) {
             z: worldZ - ny * (w / 2 + 0.9),
             angle: angle,
           });
-          drainCandidates.push({
-            x: px + nx * (w / 2 - 0.42),
-            z: worldZ - ny * (w / 2 - 0.42),
-            y: y + 0.012,
-            angle,
-          });
-          if (k % 2 === 1) {
-            manholeCandidates.push({
-              x: px - nx * (w / 2 - 1.1),
-              z: worldZ + ny * (w / 2 - 1.1),
-              y: y + 0.012,
-            });
-          } else {
+          if (k % 2 === 0) {
             treeCandidates.push({
               x: px - nx * (w / 2 + 2.9),
               z: worldZ + ny * (w / 2 + 2.9),
               scale: 0.65 + Math.random() * 0.3,
-            });
-          }
-          if (w >= 18 && k % 2 === 0) {
-            barrierCandidates.push({
-              x: px - nx * (w / 2 + 0.35),
-              z: worldZ + ny * (w / 2 + 0.35),
-              angle,
             });
           }
         }
@@ -426,14 +231,23 @@ export function buildCity(scene, data, osmMeta = null) {
   });
 
   // Buildings (D.b) + 50x50m collision & selection hash grid
-  const suppressedIds = getSuppressedOsmIds();
-  const suppressedIndices = getSuppressedOsmIndices();
   const grid = {};
   const buildingsById = new Map();
-  let suppressedRoadBuildings = 0;
   data.b.forEach(([h, flat], idx) => {
     const a = toVec2List(flat);
     if (a.length < 3) return;
+    const shape = new THREE.Shape(a);
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: h,
+      bevelEnabled: false,
+    });
+    const bm = bMeta[idx] || null;
+    let styleIdx = idx % mats.buildings.length;
+    if (h > 18 || bm?.office) styleIdx = 2; // Glass commercial tower
+    else if (bm?.shop || bm?.amenity) styleIdx = 4; // Warm ochre retail/commercial
+    else if (h <= 7.5) styleIdx = idx % 2 === 0 ? 5 : 1; // Sage villa or terracotta low-rise
+    pushToChunk(geo, `building_${styleIdx}`, 0, a[0].x, -a[0].y);
+
     const q = a.map((v) => new THREE.Vector2(v.x, -v.y));
     const xs = q.map((v) => v.x);
     const zs = q.map((v) => v.y);
@@ -443,39 +257,12 @@ export function buildCity(scene, data, osmMeta = null) {
     const maxZ = Math.max(...zs);
     const cx = (minX + maxX) / 2;
     const cz = (minZ + maxZ) / 2;
-    const bm = bMeta[idx] || null;
-    // Suppress duplicate generic OSM extrusion where a verified detailed landmark GLB sits
-    const isSuppressedLandmark =
-      suppressedIndices.has(idx) ||
-      (bm?.osmId && suppressedIds.has(bm.osmId)) ||
-      Math.hypot(cx + 594, cz - 1041) < 48;
-    const overlapsRoad = isBuildingOnCarriageway(a, cx, cz);
-    if (overlapsRoad) suppressedRoadBuildings++;
-
-    const shape = new THREE.Shape(a);
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: h,
-      bevelEnabled: false,
-    });
-    let styleIdx = idx % mats.buildings.length;
-    if (h > 18 || bm?.office) styleIdx = idx % 2 === 0 ? 2 : 6; // Blue or Green glass office tower
-    else if (bm?.shop || bm?.amenity) styleIdx = 4; // Ochre retail/commercial
-    else if (h <= 7.5) styleIdx = idx % 3 === 0 ? 5 : idx % 3 === 1 ? 1 : 7; // Sage, Terracotta, or Sandstone
-    if (!isSuppressedLandmark && !overlapsRoad) {
-      const isInst = bm?.school || bm?.university || bm?.college || bm?.hospital;
-      pushToChunk(geo, isInst ? 'brick' : `building_${styleIdx}`, 0, a[0].x, -a[0].y);
-      appendBuildingArchitecture({
-        idx,
-        h,
-        bm,
-        cx,
-        cz,
-        minX,
-        maxX,
-        minZ,
-        maxZ,
-        pushToChunk,
-      });
+    if (h >= 6 && maxX - minX > 4 && maxZ - minZ > 4) {
+      const rw = Math.min(18, (maxX - minX) * 0.42);
+      const rd = Math.min(18, (maxZ - minZ) * 0.42);
+      const roofGeo = new THREE.BoxGeometry(rw, 0.7, rd);
+      roofGeo.translate(cx, h + 0.35, cz);
+      pushToChunk(roofGeo, 'rooftop', 0, cx, cz);
     }
     const record = {
       idx,
@@ -510,27 +297,14 @@ export function buildCity(scene, data, osmMeta = null) {
     asphalt: { mat: mats.asphalt, cast: false, receive: true },
     dirtRoad: { mat: mats.dirtRoad, cast: false, receive: true },
     sidewalk: { mat: mats.sidewalk, cast: false, receive: true },
-    curb: { mat: mats.curb, cast: false, receive: true },
     laneMarking: { mat: mats.laneMarking, cast: false, receive: false },
-    yellowMarking: { mat: mats.yellowMarking, cast: false, receive: false },
-    arrowMarking: { mat: mats.arrowMarking, cast: false, receive: false },
     building_0: { mat: mats.buildings[0], cast: true, receive: true },
     building_1: { mat: mats.buildings[1], cast: true, receive: true },
     building_2: { mat: mats.buildings[2], cast: true, receive: true },
     building_3: { mat: mats.buildings[3], cast: true, receive: true },
     building_4: { mat: mats.buildings[4], cast: true, receive: true },
     building_5: { mat: mats.buildings[5], cast: true, receive: true },
-    building_6: { mat: mats.buildings[6], cast: true, receive: true },
-    building_7: { mat: mats.buildings[7], cast: true, receive: true },
     rooftop: { mat: mats.rooftop, cast: false, receive: true },
-    divider: { mat: mats.divider, cast: false, receive: true },
-    waterTank: { mat: mats.waterTank, cast: false, receive: true },
-    podium: { mat: mats.podium, cast: false, receive: true },
-    brick: { mat: mats.brick, cast: true, receive: true },
-    aluminum: { mat: mats.aluminum, cast: false, receive: true },
-    wood: { mat: mats.wood, cast: false, receive: true },
-    marble: { mat: mats.marble, cast: false, receive: true },
-    shopGlow: { mat: mats.shopGlow, cast: false, receive: true },
   };
 
   for (const chunk of chunks.values()) {
@@ -604,129 +378,38 @@ export function buildCity(scene, data, osmMeta = null) {
       .slice(0, 4);
   }
 
-  // Instanced multi-species Indian roadside trees (Neem/Banyan, Ashoka/Palm, Gulmohar)
+  // Instanced roadside trees (filtered so none spawn inside buildings)
   const validTrees = treeCandidates.filter((t) => !solid(t.x, t.z)).slice(0, 900);
   if (validTrees.length > 0) {
-    const shadeTrees = [];
-    const palmTrees = [];
-    const flowerTrees = [];
-    validTrees.forEach((t, idx) => {
-      if (idx % 6 === 2) flowerTrees.push({ ...t, idx });
-      else if (idx % 4 === 1) palmTrees.push({ ...t, idx });
-      else shadeTrees.push({ ...t, idx });
-    });
+    const trunkGeo = new THREE.CylinderGeometry(0.16, 0.25, 2.2, 6);
+    trunkGeo.translate(0, 1.1, 0);
+    const canopyGeo = new THREE.CylinderGeometry(0.55, 1.45, 2.7, 7);
+    canopyGeo.translate(0, 3.25, 0);
+
+    const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, validTrees.length);
+    const canopies = new THREE.InstancedMesh(canopyGeo, mats.treeCanopy, validTrees.length);
+    canopies.castShadow = true;
 
     const dummy = new THREE.Object3D();
-    const col = new THREE.Color();
-
-    // 1. Neem / Banyan Shade Trees (multi-lobed organic crown)
-    if (shadeTrees.length > 0) {
-      const trunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 2.5, 7);
-      trunkGeo.translate(0, 1.25, 0);
-      const lobeA = new THREE.IcosahedronGeometry(1.42, 0);
-      lobeA.scale(1.1, 0.82, 1.1);
-      lobeA.translate(0, 3.25, 0);
-      const lobeB = new THREE.IcosahedronGeometry(1.05, 0);
-      lobeB.translate(0.55, 3.85, 0.35);
-      const canopyGeo = mergeGeometries([lobeA.toNonIndexed(), lobeB.toNonIndexed()], false);
-      const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, shadeTrees.length);
-      const canopies = new THREE.InstancedMesh(canopyGeo, mats.treeCanopy, shadeTrees.length);
-      canopies.castShadow = false;
-      canopies.receiveShadow = false;
-      const shadeColors = [0x3b6e3c, 0x467c44, 0x346236, 0x4d8242];
-      shadeTrees.forEach((t, i) => {
-        dummy.position.set(t.x, 0, t.z);
-        dummy.rotation.y = t.idx * 1.17;
-        dummy.scale.setScalar(t.scale);
-        dummy.updateMatrix();
-        trunks.setMatrixAt(i, dummy.matrix);
-        canopies.setMatrixAt(i, dummy.matrix);
-        col.setHex(shadeColors[i % shadeColors.length]);
-        canopies.setColorAt(i, col);
-      });
-      if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
-      scene.add(trunks, canopies);
-    }
-
-    // 2. Ashoka / Palm Boulevard Trees (slender tall silhouette)
-    if (palmTrees.length > 0) {
-      const trunkGeo = new THREE.CylinderGeometry(0.11, 0.2, 4.1, 7);
-      trunkGeo.translate(0, 2.05, 0);
-      const tier1 = new THREE.ConeGeometry(1.05, 2.2, 8);
-      tier1.translate(0, 4.0, 0);
-      const tier2 = new THREE.ConeGeometry(0.75, 1.8, 8);
-      tier2.translate(0, 5.1, 0);
-      const canopyGeo = mergeGeometries([tier1.toNonIndexed(), tier2.toNonIndexed()], false);
-      const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, palmTrees.length);
-      const canopies = new THREE.InstancedMesh(canopyGeo, mats.treeCanopy, palmTrees.length);
-      canopies.castShadow = false;
-      const palmColors = [0x2e5e38, 0x376b40, 0x2a5432];
-      palmTrees.forEach((t, i) => {
-        dummy.position.set(t.x, 0, t.z);
-        dummy.rotation.y = t.idx * 0.91;
-        dummy.scale.setScalar(t.scale * 1.05);
-        dummy.updateMatrix();
-        trunks.setMatrixAt(i, dummy.matrix);
-        canopies.setMatrixAt(i, dummy.matrix);
-        col.setHex(palmColors[i % palmColors.length]);
-        canopies.setColorAt(i, col);
-      });
-      if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
-      scene.add(trunks, canopies);
-    }
-
-    // 3. Gulmohar / Flowering Accent Trees
-    if (flowerTrees.length > 0) {
-      const trunkGeo = new THREE.CylinderGeometry(0.15, 0.24, 2.3, 7);
-      trunkGeo.translate(0, 1.15, 0);
-      const crownGeo = new THREE.IcosahedronGeometry(1.55, 0);
-      crownGeo.scale(1.25, 0.62, 1.25);
-      crownGeo.translate(0, 3.05, 0);
-      const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, flowerTrees.length);
-      const canopies = new THREE.InstancedMesh(crownGeo, mats.treeCanopy, flowerTrees.length);
-      canopies.castShadow = false;
-      const flowerColors = [0xb84a2c, 0xc95f32, 0x5c803b, 0xd47438];
-      flowerTrees.forEach((t, i) => {
-        dummy.position.set(t.x, 0, t.z);
-        dummy.rotation.y = t.idx * 1.43;
-        dummy.scale.setScalar(t.scale);
-        dummy.updateMatrix();
-        trunks.setMatrixAt(i, dummy.matrix);
-        canopies.setMatrixAt(i, dummy.matrix);
-        col.setHex(flowerColors[i % flowerColors.length]);
-        canopies.setColorAt(i, col);
-      });
-      if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
-      scene.add(trunks, canopies);
-    }
-
-    const shrubGeo = new THREE.IcosahedronGeometry(0.55, 0);
-    shrubGeo.scale(1.15, 0.78, 1.15);
-    shrubGeo.translate(0, 0.34, 0);
-    const shrubCount = Math.min(450, validTrees.length);
-    const shrubs = new THREE.InstancedMesh(shrubGeo, mats.greenery, shrubCount);
-    for (let idx = 0; idx < shrubCount; idx++) {
-      const t = validTrees[idx];
-      dummy.position.set(t.x + 1.4, 0, t.z + 1.1);
-      dummy.rotation.y = idx * 0.8;
-      dummy.scale.setScalar(0.85 + (idx % 3) * 0.2);
+    validTrees.forEach((t, idx) => {
+      dummy.position.set(t.x, 0, t.z);
+      dummy.rotation.y = idx * 1.1;
+      dummy.scale.setScalar(t.scale);
       dummy.updateMatrix();
-      shrubs.setMatrixAt(idx, dummy.matrix);
-    }
-    scene.add(shrubs);
+      trunks.setMatrixAt(idx, dummy.matrix);
+      canopies.setMatrixAt(idx, dummy.matrix);
+    });
+    scene.add(trunks, canopies);
   }
 
-  // Instanced streetlights + concrete foundations
+  // Instanced streetlights
   const validLamps = lampCandidates.filter((l) => !solid(l.x, l.z)).slice(0, 600);
   if (validLamps.length > 0) {
-    const baseGeo = new THREE.BoxGeometry(0.42, 0.34, 0.42);
-    baseGeo.translate(0, 0.17, 0);
     const poleGeo = new THREE.CylinderGeometry(0.08, 0.12, 5.5, 6);
     poleGeo.translate(0, 2.75, 0);
     const bulbGeo = new THREE.BoxGeometry(0.45, 0.16, 0.25);
     bulbGeo.translate(0, 5.5, 0);
 
-    const bases = new THREE.InstancedMesh(baseGeo, mats.sidewalk, validLamps.length);
     const poles = new THREE.InstancedMesh(poleGeo, mats.pole, validLamps.length);
     const bulbs = new THREE.InstancedMesh(bulbGeo, mats.lampGlow, validLamps.length);
 
@@ -736,93 +419,10 @@ export function buildCity(scene, data, osmMeta = null) {
       dummy.rotation.y = -l.angle;
       dummy.scale.setScalar(1);
       dummy.updateMatrix();
-      bases.setMatrixAt(idx, dummy.matrix);
       poles.setMatrixAt(idx, dummy.matrix);
       bulbs.setMatrixAt(idx, dummy.matrix);
     });
-    scene.add(bases, poles, bulbs);
-  }
-
-  // Instanced drain covers, manholes, divider reflectors, and arterial barriers
-  const dummyProp = new THREE.Object3D();
-  const validDrains = drainCandidates.slice(0, 700);
-  if (validDrains.length > 0) {
-    const drainGeo = new THREE.BoxGeometry(0.85, 0.02, 0.48);
-    const drains = new THREE.InstancedMesh(drainGeo, mats.ironCover, validDrains.length);
-    validDrains.forEach((d, idx) => {
-      dummyProp.position.set(d.x, d.y, d.z);
-      dummyProp.rotation.set(0, -d.angle, 0);
-      dummyProp.scale.setScalar(1);
-      dummyProp.updateMatrix();
-      drains.setMatrixAt(idx, dummyProp.matrix);
-    });
-    scene.add(drains);
-  }
-
-  const validManholes = manholeCandidates.slice(0, 400);
-  if (validManholes.length > 0) {
-    const mhGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.02, 12);
-    const manholes = new THREE.InstancedMesh(mhGeo, mats.ironCover, validManholes.length);
-    validManholes.forEach((m, idx) => {
-      dummyProp.position.set(m.x, m.y, m.z);
-      dummyProp.rotation.set(0, 0, 0);
-      dummyProp.scale.setScalar(1);
-      dummyProp.updateMatrix();
-      manholes.setMatrixAt(idx, dummyProp.matrix);
-    });
-    scene.add(manholes);
-  }
-
-  const validReflectors = reflectorCandidates.slice(0, 900);
-  if (validReflectors.length > 0) {
-    const refGeo = new THREE.BoxGeometry(0.14, 0.04, 0.14);
-    const reflectors = new THREE.InstancedMesh(refGeo, mats.reflector, validReflectors.length);
-    validReflectors.forEach((r, idx) => {
-      dummyProp.position.set(r.x, r.y, r.z);
-      dummyProp.rotation.set(0, -r.angle, 0);
-      dummyProp.scale.setScalar(1);
-      dummyProp.updateMatrix();
-      reflectors.setMatrixAt(idx, dummyProp.matrix);
-    });
-    scene.add(reflectors);
-  }
-
-  const validBarriers = barrierCandidates.filter((b) => !solid(b.x, b.z)).slice(0, 350);
-  if (validBarriers.length > 0) {
-    const barGeo = new THREE.BoxGeometry(6.0, 0.65, 0.14);
-    barGeo.translate(0, 0.45, 0);
-    const barriers = new THREE.InstancedMesh(barGeo, mats.barrier, validBarriers.length);
-    validBarriers.forEach((b, idx) => {
-      dummyProp.position.set(b.x, 0, b.z);
-      dummyProp.rotation.set(0, -b.angle, 0);
-      dummyProp.scale.setScalar(1);
-      dummyProp.updateMatrix();
-      barriers.setMatrixAt(idx, dummyProp.matrix);
-    });
-    scene.add(barriers);
-  }
-
-  // Landscaped displaced stone boulders along outer park/greenery edges (single draw call)
-  const stoneSpots = [];
-  for (const poly of data.g) {
-    if (stoneSpots.length >= 90 || !poly || poly.length < 4) continue;
-    const sx = poly[0];
-    const sz = -poly[1];
-    if (!solid(sx, sz)) stoneSpots.push({ x: sx, z: sz });
-  }
-  if (stoneSpots.length > 0) {
-    const stoneGeo = createDisplacedStoneGeometry(0.62);
-    const stones = new THREE.InstancedMesh(stoneGeo, mats.rooftop, stoneSpots.length);
-    stones.castShadow = true;
-    stones.receiveShadow = true;
-    stoneSpots.forEach((sp, idx) => {
-      dummyProp.position.set(sp.x, -0.05, sp.z);
-      dummyProp.rotation.set(0, idx * 1.37, 0);
-      dummyProp.scale.setScalar(0.8 + (idx % 3) * 0.25);
-      dummyProp.updateMatrix();
-      stones.setMatrixAt(idx, dummyProp.matrix);
-    });
-    scene.add(stones);
+    scene.add(poles, bulbs);
   }
 
   // Real OSM POI Labels (D.t)
@@ -866,7 +466,6 @@ export function buildCity(scene, data, osmMeta = null) {
     paths,
     nodes,
     solid,
-    isOnRoad,
     findBuildingAt,
     findNearbyPois,
     buildingMeshes,
@@ -874,7 +473,6 @@ export function buildCity(scene, data, osmMeta = null) {
     updateChunks,
     stats: {
       buildings: data.b.length,
-      suppressedRoadBuildings,
       roads: data.r.length,
       chunks: chunks.size,
       trees: validTrees.length,
