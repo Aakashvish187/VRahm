@@ -437,14 +437,75 @@ export function createRoutePlanner(scene, paths, nodes, poiData = [], flyover = 
     };
   }
 
+  const RECENT_KEY = 'va_recent_dests';
+  function loadRecent() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+      return Array.isArray(raw) ? raw : [];
+    } catch {
+      return [];
+    }
+  }
+  function saveRecent(place) {
+    if (!place || !place.name) return;
+    try {
+      const prev = loadRecent().filter((r) => r.name !== place.name);
+      const next = [
+        {
+          name: place.name,
+          subtitle: place.subtitle || 'Recent Destination',
+          x: place.x,
+          z: place.z,
+          lat: place.lat,
+          lng: place.lng,
+          playable: place.playable !== false,
+          source: 'recent',
+        },
+        ...prev,
+      ].slice(0, 6);
+      localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function registerPlaces(extraPlaces = []) {
+    for (const p of extraPlaces) {
+      if (!p || !p.name) continue;
+      if (places.some((e) => e.name.toLowerCase() === p.name.toLowerCase())) continue;
+      places.push(p);
+    }
+  }
+
   function searchLocal(query) {
-    const q = query.trim().toLowerCase();
-    if (!q) return places.slice(0, 15);
-    return places.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 15);
+    const q = (query || '').trim().toLowerCase();
+    if (!q) {
+      const recent = loadRecent();
+      const rest = places.filter((p) => !recent.some((r) => r.name === p.name));
+      return [...recent, ...rest].slice(0, 18);
+    }
+    return places
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          (p.subtitle && p.subtitle.toLowerCase().includes(q)) ||
+          (p.category && p.category.toLowerCase().includes(q))
+      )
+      .slice(0, 18);
   }
 
   return {
     places,
+    registerPlaces,
+    recordRecent: saveRecent,
+    getRecent: loadRecent,
+    clearRecent: () => {
+      try {
+        localStorage.removeItem(RECENT_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+    },
     searchLocal,
     setRoute,
     recalculate,

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createEngine } from './core/engine.js';
 import { createCameraSystem } from './core/cameraSystem.js';
+import { planLandmarks } from './world/landmarks.js';
 import { buildCity } from './world/cityBuilder.js';
 import { createAhmedabadLandmarks3D } from './world/ahmedabadLandmarks3D.js';
 import { createTrafficInfrastructure } from './world/trafficSignals.js';
@@ -11,7 +12,6 @@ import { createPlayerCar } from './entities/playerCar.js';
 import { createTrafficSystem } from './entities/traffic.js';
 import { createPropertyMarkers } from './features/properties.js';
 import { createFlatTour } from './features/flatTour.js';
-import { createSatelliteGreens } from './features/satelliteGreens.js';
 import { createInputManager } from './input/controls.js';
 import { createDrivingHud } from './ui/drivingHud.js';
 import { localToLatLng, formatLatLng } from './geo/coords.js';
@@ -109,7 +109,9 @@ async function init() {
     const { renderer, camera, cityScene, sunLight, updateSunTarget } = createEngine();
     const qualityManager = createQualityManager({ renderer, sunLight });
     qualityManager.apply(settingsStore.get().graphics || qualityManager.detectRecommended());
+    const landmarkPlan = planLandmarks(data);
     const city = buildCity(cityScene, data, osmMeta);
+    landmarkPlan.attach(cityScene, city);
     const landmarks3D = createAhmedabadLandmarks3D(cityScene, city.solid);
     const iskconBridge = createIskconBridge(cityScene, city.paths);
     const ahmedabadProps = createAhmedabadProps(cityScene, city.paths, city.solid);
@@ -166,14 +168,7 @@ async function init() {
     propertyStore.loadVerifiedProjects();
 
     const flatTour = createFlatTour();
-    let satelliteGreens = null;
-    createSatelliteGreens(cityScene)
-      .then((sg) => {
-        satelliteGreens = sg;
-      })
-      .catch((err) => console.warn('[SatelliteGreens] init error:', err));
-    const worldSolid = (x, z) =>
-      city.solid(x, z) || Boolean(satelliteGreens?.hits(x, z));
+    const worldSolid = (x, z) => city.solid(x, z);
     const hud = createDrivingHud();
     const routePlanner = createRoutePlanner(
       cityScene,
@@ -182,6 +177,8 @@ async function init() {
       data.t || [],
       iskconBridge
     );
+    const lmPlaces = globalThis.__vrahmLandmarks?.getSearchPlaces?.(localToLatLng) || [];
+    if (lmPlaces.length) routePlanner.registerPlaces(lmPlaces);
     const navMinimap = createNavigationMinimap($('mob-minimap-canvas'), city.paths);
     const mobMinimapModeBtn = $('mob-minimap-mode');
     if (mobMinimapModeBtn) {
@@ -1223,7 +1220,6 @@ async function init() {
         }
 
         if (legacyViewMode === 'drive') {
-          satelliteGreens?.updateLOD(camera);
           if (!avatar.isInVehicle()) {
             audio.updateEngine(0, false);
             avatar.updateOnFoot(dt, inp, worldSolid, camera);
@@ -1238,6 +1234,7 @@ async function init() {
           player.mesh.userData.lastSpeedKmh = state.speedKmh;
           const elevY = iskconBridge.getElevationAt(state.position.x, state.position.z, state.y || 0);
           player.setElevation(elevY);
+          globalThis.__vrahmLandmarks?.update(player.mesh.position, (state.speedKmh || 0) / 3.6);
 
           policeAI.update(dt, now, state, {
             enforcementEnabled: drivingRules.getRuleMode() !== 'FREE_DRIVE',

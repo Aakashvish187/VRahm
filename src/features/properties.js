@@ -19,6 +19,12 @@ export function createPropertyMarkers(scene, propertyStore, pool, solid, isOnRoa
   });
 
   for (const proj of allProjects) {
+    // the real Satellite Greens model replaces the placeholder tower
+    if (proj.id === 'demo-satellite' && globalThis.__vrahmGreens) {
+      proj.x = globalThis.__vrahmGreens.x;
+      proj.z = globalThis.__vrahmGreens.z;
+      continue;
+    }
     const g = new THREE.Group();
     addBox(g, 18, 45, 18, proj.towerColor || 0xf7f3ea, 0, 22, 0);
     for (let y = 6; y < 45; y += 6) {

@@ -12,6 +12,7 @@ export const DENSITY_PRESETS = {
   medium: 65,
   high: 110,
   heavy: 120,
+  rush_hour: 150,
   ultra: 150,
 };
 
@@ -90,8 +91,10 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
     o.type = type;
     o.spec = spec;
     o.m = createTrafficVehicleMesh(type, k);
-    o.targetSpeed = spec.maxSpeed * (0.82 + Math.random() * 0.25);
+    const minC = spec.minCruise ?? spec.maxSpeed * 0.72;
+    o.targetSpeed = minC + Math.random() * (spec.maxSpeed - minC);
     o.speed = o.targetSpeed * 0.5;
+    o.headingYaw = 0;
     o.laneShift = 0;
     o.x = 0;
     o.z = 0;
@@ -244,7 +247,21 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
         continue;
       }
 
-      let desiredSpeed = o.targetSpeed;
+      // Road-width speed limit + per-vehicle cruising range
+      const roadLimit = o.p.w >= 14 ? 20.8 : o.p.w >= 10 ? 14.5 : 9.0;
+      let desiredSpeed = Math.min(o.targetSpeed, roadLimit);
+      // Cornering slowdown when approaching a sharp bend on the next segment
+      const nextPt = o.p.q[o.n + (o.n - o.i)];
+      if (nextPt) {
+        const ndx = nextPt.x - o.p.q[o.n].x;
+        const ndz = nextPt.y - o.p.q[o.n].y;
+        const nLen = Math.hypot(ndx, ndz) || 1;
+        const cosTurn = o.dx * (ndx / nLen) + o.dz * (ndz / nLen);
+        if (cosTurn < 0.92 && (1 - o.t) * o.segLen < 22) {
+          const factor = Math.max(0.45, o.spec.cornerSpeedFactor ?? 0.75);
+          desiredSpeed = Math.min(desiredSpeed, o.targetSpeed * factor);
+        }
+      }
       let wantOvertake = false;
       let yieldForEmergency = false;
 
@@ -307,8 +324,12 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
             const latThresh = (o.spec.width + other.spec.width) * 0.5 + 0.5;
             if (lat > latThresh) continue;
 
-            const safeGap = (o.spec.length + other.spec.length) * 0.5 + 3.2;
-            if (fwd < safeGap) {
+            // Predictive braking distance + vehicle-specific following gap
+            const relSpeed = Math.max(0, o.speed - other.speed);
+            const brakeDist = (relSpeed * relSpeed) / (2 * Math.max(3.5, o.spec.decel));
+            const baseGap = (o.spec.length + other.spec.length) * 0.5 + (o.spec.followingGap ?? 3.2);
+            const safeGap = baseGap + brakeDist * 0.65;
+            if (fwd < baseGap) {
               desiredSpeed = 0;
               if (o.spec.canOvertake && o.p.w >= 14 && other.speed < o.targetSpeed * 0.75) {
                 wantOvertake = true;
@@ -352,7 +373,20 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
           o.yaw *= back;
         }
         o.m.position.set(o.x + o.ox, flyoverY(o), o.z + o.oz);
-        o.m.rotation.y = Math.atan2(o.dx, o.dz) + o.yaw;
+        const targetYaw = Math.atan2(o.dx, o.dz);
+        const prevYaw = o.headingYaw || targetYaw;
+        let diff = targetYaw - prevYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const maxTurn = (o.spec.turnRate ?? 4.5) * dt;
+        o.headingYaw = prevYaw + Math.max(-maxTurn, Math.min(maxTurn, diff));
+        o.m.rotation.y = o.headingYaw + o.yaw;
+        // Spin separate GLB wheel nodes proportional to road speed
+        const wheels = o.m.userData?.wheelNodes;
+        if (wheels && wheels.length && o.speed > 0.05) {
+          const dSpin = (o.speed * dt) / (o.spec.wheelRadius || 0.34);
+          for (let wi = 0; wi < wheels.length; wi++) wheels[wi].rotation.x += dSpin;
+        }
       }
       advanceAlongGraph(o, nextStep, o.segLen);
     }

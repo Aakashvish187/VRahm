@@ -146,72 +146,83 @@ export const TRAFFIC_TYPES = {
     length: 4.8, width: 1.9, maxSpeed: 16.0, accel: 5.0, decel: 9.5,
     canOvertake: true, laneBias: 0.2, isEmergency: true, colors: [0xf7f8fa],
   },
-  // 11 Real GLB Indian & Performance Traffic Cars
+  // 11 Real GLB Indian & Performance Traffic Cars (gameplay-tuned cruising speeds)
   scorpio_n: {
-    length: 4.66, width: 1.92, maxSpeed: 14.5, accel: 4.4, decel: 8.8,
+    length: 4.66, width: 1.92, minCruise: 12.5, maxSpeed: 18.0, accel: 4.1, decel: 8.4,
+    turnRate: 4.2, cornerSpeedFactor: 0.78, followingGap: 4.0, wheelRadius: 0.39, mass: 2050,
     canOvertake: true, laneBias: 0.2, colors: [0x1c1f24, 0xf2f2ee],
     glbUrl: '/models/vehicles/traffic/SUVs/2022_mahindra_scorpio-n.glb',
-    category: 'suv', heavyOnMobile: true,
+    category: 'suv', audioProfile: 'suv', heavyOnMobile: true,
   },
   fortuner: {
-    length: 4.7, width: 1.84, maxSpeed: 14.8, accel: 4.4, decel: 8.8,
+    length: 4.7, width: 1.84, minCruise: 12.5, maxSpeed: 18.0, accel: 4.0, decel: 8.4,
+    turnRate: 4.0, cornerSpeedFactor: 0.76, followingGap: 4.2, wheelRadius: 0.39, mass: 2110,
     canOvertake: true, laneBias: 0.2, colors: [0xf4f4f2, 0x222629],
     glbUrl: '/models/vehicles/traffic/SUVs/2015_toyota_fortuner.glb',
-    category: 'suv',
+    category: 'suv', audioProfile: 'suv',
   },
   tata_safari: {
-    length: 4.66, width: 1.89, maxSpeed: 14.2, accel: 4.2, decel: 8.6,
+    length: 4.66, width: 1.89, minCruise: 11.1, maxSpeed: 16.7, accel: 3.7, decel: 8.0,
+    turnRate: 3.8, cornerSpeedFactor: 0.74, followingGap: 4.2, wheelRadius: 0.38, mass: 2180,
     canOvertake: true, laneBias: 0.22, colors: [0x2c4257, 0xe8ecef],
     glbUrl: '/models/vehicles/traffic/SUVs/2021_tata_safari.glb',
-    category: 'suv', heavyOnMobile: true,
+    category: 'suv', audioProfile: 'suv', heavyOnMobile: true,
   },
   ford_endeavour: {
-    length: 4.89, width: 1.86, maxSpeed: 14.5, accel: 4.2, decel: 8.5,
+    length: 4.89, width: 1.86, minCruise: 11.1, maxSpeed: 16.7, accel: 3.6, decel: 7.9,
+    turnRate: 3.6, cornerSpeedFactor: 0.72, followingGap: 4.5, wheelRadius: 0.4, mass: 2350,
     canOvertake: true, laneBias: 0.21, colors: [0x3b4046, 0xf2f0ea],
     glbUrl: '/models/vehicles/traffic/SUVs/2018_ford_everestendeavour.glb',
-    category: 'suv',
+    category: 'suv', audioProfile: 'suv',
   },
   maruti_800: {
-    length: 3.34, width: 1.44, maxSpeed: 11.8, accel: 3.8, decel: 8.4,
+    length: 3.34, width: 1.44, minCruise: 7.0, maxSpeed: 11.1, accel: 3.3, decel: 8.2,
+    turnRate: 5.5, cornerSpeedFactor: 0.85, followingGap: 2.8, wheelRadius: 0.27, mass: 665,
     canOvertake: false, laneBias: 0.3, colors: [0xf4f2ec, 0x9b2226],
     glbUrl: '/models/vehicles/traffic/classic/maruti_800_ac.glb',
-    category: 'small_car',
+    category: 'small_car', audioProfile: 'small_car',
   },
   pontiac_gto: {
-    length: 5.24, width: 1.88, maxSpeed: 15.8, accel: 5.2, decel: 9.2,
+    length: 5.24, width: 1.88, minCruise: 9.7, maxSpeed: 18.0, accel: 5.0, decel: 8.8,
+    turnRate: 4.2, cornerSpeedFactor: 0.8, followingGap: 4.0, wheelRadius: 0.34, mass: 1680,
     canOvertake: true, laneBias: 0.2, colors: [0x8b2635, 0x2c3e50],
     glbUrl: '/models/vehicles/traffic/classic/1965_pontiac_gto.glb',
-    category: 'classic',
+    category: 'classic', audioProfile: 'classic',
   },
   skyline_r34: {
-    length: 4.6, width: 1.79, maxSpeed: 17.0, accel: 6.0, decel: 10.5,
+    length: 4.6, width: 1.79, minCruise: 12.5, maxSpeed: 20.8, accel: 6.2, decel: 10.6,
+    turnRate: 5.8, cornerSpeedFactor: 0.9, followingGap: 3.8, wheelRadius: 0.33, mass: 1540,
     canOvertake: true, laneBias: 0.18, colors: [0x1e40af, 0xe2e8f0],
     glbUrl: '/models/vehicles/traffic/sports/1999_nissan_skyline_gt-r34_c-_west_srs_edition.glb',
-    category: 'sports',
+    category: 'sports', audioProfile: 'sports',
   },
   skyline_v38: {
-    length: 4.7, width: 1.86, maxSpeed: 17.2, accel: 6.2, decel: 10.5,
+    length: 4.7, width: 1.86, minCruise: 12.5, maxSpeed: 20.8, accel: 6.4, decel: 10.8,
+    turnRate: 5.9, cornerSpeedFactor: 0.92, followingGap: 3.8, wheelRadius: 0.34, mass: 1590,
     canOvertake: true, laneBias: 0.18, colors: [0xd8dde4, 0x1c222b],
     glbUrl: '/models/vehicles/traffic/sports/2027_nissan_skyline_v38.glb',
-    category: 'sports',
+    category: 'sports', audioProfile: 'sports',
   },
   shelby_patrol: {
-    length: 4.78, width: 1.88, maxSpeed: 17.0, accel: 5.8, decel: 10.5,
+    length: 4.78, width: 1.88, minCruise: 11.1, maxSpeed: 18.0, accel: 5.6, decel: 10.4,
+    turnRate: 5.2, cornerSpeedFactor: 0.86, followingGap: 4.2, wheelRadius: 0.34, mass: 1745,
     canOvertake: true, laneBias: 0.19, isEmergency: true, colors: [0xf4f6f8],
     glbUrl: '/models/vehicles/traffic/emergency/2013_ford_shelby_gt500_-_patrol.glb',
-    category: 'emergency',
+    category: 'emergency', audioProfile: 'sports',
   },
   luxury_bus: {
-    length: 11.2, width: 2.55, maxSpeed: 9.5, accel: 2.1, decel: 5.8,
+    length: 11.2, width: 2.55, minCruise: 7.0, maxSpeed: 12.5, accel: 1.9, decel: 5.4,
+    turnRate: 2.4, cornerSpeedFactor: 0.58, followingGap: 6.5, wheelRadius: 0.5, mass: 12500,
     canOvertake: false, laneBias: 0.25, colors: [0xf4f4f2],
     glbUrl: '/models/vehicles/traffic/buses/ena_luxury_coach__3d_bus_game_asset.glb',
-    category: 'bus', heavyOnMobile: true,
+    category: 'bus', audioProfile: 'bus', heavyOnMobile: true,
   },
   chennai_auto: {
-    length: 2.65, width: 1.35, maxSpeed: 10.0, accel: 3.6, decel: 8.0,
+    length: 2.65, width: 1.35, minCruise: 4.2, maxSpeed: 8.3, accel: 3.1, decel: 7.6,
+    turnRate: 6.4, cornerSpeedFactor: 0.72, followingGap: 2.2, wheelRadius: 0.24, mass: 410,
     canOvertake: false, laneBias: 0.35, colors: [0xf2c21a],
     glbUrl: '/models/vehicles/traffic/auto-rickshaws/chennai_auto.glb',
-    category: 'auto',
+    category: 'auto', audioProfile: 'auto',
   },
 };
 
@@ -343,9 +354,14 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
       loadGlbOnce(spec.glbUrl)
         .then((scene) => {
           const clone = normalizeVehicleClone(scene, spec.length, false);
+          const wheelNodes = [];
           clone.traverse((o) => {
             if (o.isMesh) o.castShadow = false;
+            if (/^(wheel_|WHEEL_|Wheel1A_)/i.test(o.name) && o.isObject3D && !o.isMesh) {
+              wheelNodes.push(o);
+            }
           });
+          if (wheelNodes.length) g.userData.wheelNodes = wheelNodes;
           g.children.forEach((c) => (c.visible = false));
           g.add(clone);
         })
