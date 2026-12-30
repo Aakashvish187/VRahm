@@ -19,6 +19,8 @@ import { createMapLibreBridge } from './geo/mapLibreBridge.js';
 import { createPhotonSearch } from './geo/photonSearch.js';
 import { createOsrmRouter } from './geo/osrmRouter.js';
 import { createRoutePlanner } from './geo/routePlanner.js';
+import { createNavigationMinimap } from './geo/navigationMinimap.js';
+import { createFullMapOverlay } from './ui/fullMapOverlay.js';
 import { createPropertyStore } from './data/propertyStore.js';
 import { createCustomerStore } from './customer/customerStore.js';
 import { createCustomerAccountUI } from './ui/customerAccountUI.js';
@@ -177,8 +179,29 @@ async function init() {
       cityScene,
       city.paths,
       city.nodes,
-      data.t || []
+      data.t || [],
+      iskconBridge
     );
+    const navMinimap = createNavigationMinimap($('mob-minimap-canvas'), city.paths);
+    const mobMinimapModeBtn = $('mob-minimap-mode');
+    if (mobMinimapModeBtn) {
+      mobMinimapModeBtn.onclick = (e) => {
+        e.stopPropagation();
+        const isNorth = navMinimap.toggleNorthUp();
+        mobMinimapModeBtn.textContent = isNorth ? 'N↑' : 'HDG';
+      };
+    }
+    let fullMap = null;
+    const mobMinimapWrap = $('mob-minimap-wrap');
+    if (mobMinimapWrap) {
+      mobMinimapWrap.onclick = () => {
+        if (fullMap) fullMap.open();
+        else {
+          $('geo-drawer').hidden = false;
+          setTimeout(() => mapLibre.resize(), 80);
+        }
+      };
+    }
     const mapLibre = createMapLibreBridge($('gps-map-box'));
     const photonSearch = createPhotonSearch();
     const osrmRouter = createOsrmRouter();
@@ -780,6 +803,36 @@ async function init() {
     const homeCustBtn = $('home-customer-account');
     if (homeCustBtn) homeCustBtn.onclick = () => customerUI.open('account');
 
+    function navigateToDestination(dest) {
+      if (!dest) return;
+      const preview = routePlanner.setRoute(player.mesh.position, dest);
+      mapLibre.drawRoutePolyline(preview.latLngPoints);
+      fullMap?.drawRoute(preview.latLngPoints);
+      if (preview.playable && !missionManager.getActiveMission()) {
+        activePropertyDest = dest;
+        activePropertyParked = false;
+        const px = Number.isFinite(dest.parkingX) ? dest.parkingX : dest.x;
+        const pz = Number.isFinite(dest.parkingZ) ? dest.parkingZ : dest.z;
+        parking.activate(px, pz, 0);
+      }
+      if (preview.playable) {
+        trackEvent({ eventType: 'navigation_started', propertyId: dest.id || dest.name, builderId: dest.builderId, locality: dest.locality });
+        voiceNav.speak(`Route set to ${dest.name}. Distance ${preview.distanceMeters} meters.`, { priority: 'high' });
+      } else {
+        showFeedback(preview.reason || `${dest.name} is outside playable 3D bounds`, 'warn');
+      }
+      setLegacyMode('drive');
+    }
+
+    fullMap = createFullMapOverlay({
+      propertyStore,
+      routePlanner,
+      city,
+      onNavigateTo: (dest) => navigateToDestination(dest.property || dest),
+      onViewProperty: (proj) => propUI.openShowcase(proj),
+      onSelectBuilding: (rec) => properties.highlightBuilding(rec),
+    });
+
     mobileShell = createMobileShell({
       radioManager,
       onEnterCity: () => enterFreeDrive(false),
@@ -796,8 +849,11 @@ async function init() {
       onOpenGarage: () => $('home-garage').click(),
       onOpenSettings: () => $('home-settings').click(),
       onOpenMapSheet: () => {
-        $('geo-drawer').hidden = false;
-        setTimeout(() => mapLibre.resize(), 80);
+        if (fullMap) fullMap.open();
+        else {
+          $('geo-drawer').hidden = false;
+          setTimeout(() => mapLibre.resize(), 80);
+        }
       },
       onSwitchCamera: () => switchCamera(),
       onPauseGame: () => {
@@ -997,6 +1053,7 @@ async function init() {
     $('btn-clear-route').onclick = () => {
       routePlanner.clearRoute();
       mapLibre.drawRoutePolyline([]);
+      fullMap?.drawRoute([]);
       $('hud-route').hidden = true;
     };
     $('btn-zoom-in').onclick = () => {
@@ -1241,6 +1298,7 @@ async function init() {
           const ll = localToLatLng(state.position.x, state.position.z);
           $('hud-coords').textContent = formatLatLng(ll.lat, ll.lng);
           mapLibre.syncPlayer(ll.lat, ll.lng);
+          fullMap?.syncPlayer(ll.lat, ll.lng);
           if (Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) {
             mapLibre.panTo(ll.lat, ll.lng);
           }
@@ -1248,11 +1306,13 @@ async function init() {
           const prog = routePlanner.getProgress(state.position, state.angle);
           const turnBanner = $('gps-turn-banner');
           if (prog) {
+            navMinimap.update(state.position, state.angle, prog.activePoints || [], prog.closestIdx || 0, prog.destPos || null);
             if (prog.offRoute && !prog.arrived) {
               const dest = routePlanner.getActiveDestination();
               if (dest) {
                 const reroute = routePlanner.setRoute(state.position, dest);
                 mapLibre.drawRoutePolyline(reroute.latLngPoints);
+                fullMap?.drawRoute(reroute.latLngPoints);
                 showFeedback('Recalculating route...', 'info');
               }
             }
@@ -1274,6 +1334,7 @@ async function init() {
                 : `${prog.nextTurn} (${prog.distToTurn}m) • ~${prog.etaMinutes}m`,
             });
           } else {
+            navMinimap.update(state.position, state.angle, [], 0, null);
             $('hud-route').hidden = true;
             if (turnBanner) turnBanner.hidden = true;
             mobileShell?.updateHud({
