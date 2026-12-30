@@ -18,7 +18,8 @@ export function createEngine() {
   }
 
   const initSize = getViewportSize();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  const isMobileScreen = Math.min(initSize.w, initSize.h) < 600;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileScreen ? 1.15 : 1.5));
   renderer.setSize(initSize.w, initSize.h, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -56,7 +57,6 @@ export function createEngine() {
   const sunLight = new THREE.DirectionalLight(0xfff5e4, 1.35);
   sunLight.position.set(160, 260, 110);
   sunLight.castShadow = true;
-  const isMobileScreen = Math.min(initSize.w, initSize.h) < 600;
   const shadowSize = isMobileScreen ? 1024 : 2048;
   sunLight.shadow.mapSize.width = shadowSize;
   sunLight.shadow.mapSize.height = shadowSize;

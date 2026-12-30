@@ -406,8 +406,39 @@ async function init() {
       showFeedback(`Transmission: ${currentTransMode}`, 'info');
     }
     $('hud-trans-mode').onclick = toggleTransmission;
-    $('touch-gear-up').onclick = () => player.shiftUp();
-    $('touch-gear-down').onclick = () => player.shiftDown();
+    function ensureManualMode() {
+      if (currentTransMode !== 'MANUAL') {
+        currentTransMode = 'MANUAL';
+        player.setTransmissionMode('MANUAL');
+        const modeEl = $('hud-trans-mode');
+        if (modeEl) modeEl.textContent = 'MANUAL';
+      }
+    }
+    function handleShiftUp() {
+      audio.unlock();
+      ensureManualMode();
+      player.shiftUp();
+    }
+    function handleShiftDown() {
+      audio.unlock();
+      ensureManualMode();
+      player.shiftDown();
+    }
+    function handleReverseGear() {
+      audio.unlock();
+      ensureManualMode();
+      player.setReverseGear();
+    }
+    const gUp = $('touch-gear-up');
+    const gDown = $('touch-gear-down');
+    const mUp = $('gear-btn-up');
+    const mDown = $('gear-btn-down');
+    const mRev = $('gear-btn-rev');
+    if (gUp) gUp.onclick = handleShiftUp;
+    if (gDown) gDown.onclick = handleShiftDown;
+    if (mUp) mUp.onclick = handleShiftUp;
+    if (mDown) mDown.onclick = handleShiftDown;
+    if (mRev) mRev.onclick = handleReverseGear;
 
     function toggleVehicleSeat() {
       if (legacyViewMode !== 'drive' || !gsm.isDrivingActive()) return;

@@ -60,7 +60,7 @@ function getWheelGeo(r, w) {
 function addBox(group, w, h, d, color, x, y, z, opts) {
   const mesh = new THREE.Mesh(getBoxGeo(w, h, d), getMat(color, opts));
   mesh.position.set(x, y, z);
-  mesh.castShadow = true;
+  mesh.castShadow = false;
   group.add(mesh);
   return mesh;
 }

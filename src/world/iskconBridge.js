@@ -56,7 +56,8 @@ function ribbon(pts, o0, o1, bottom, top, mat, tile = 8) {
   const flat = geo.toNonIndexed();
   flat.computeVertexNormals();
   const mesh = new THREE.Mesh(flat, mat);
-  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  mesh.receiveShadow = true;
   return mesh;
 }
 
@@ -170,7 +171,7 @@ export function createIskconBridge(scene, paths) {
       m.updateMatrix();
       inst.setMatrixAt(i, m.matrix);
     });
-    inst.castShadow = true;
+    inst.castShadow = false;
     inst.computeBoundingSphere();
     scene.add(inst);
   };

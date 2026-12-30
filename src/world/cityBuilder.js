@@ -412,7 +412,7 @@ export function buildCity(scene, data, osmMeta = null) {
 
     const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, validTrees.length);
     const canopies = new THREE.InstancedMesh(canopyGeo, mats.treeCanopy, validTrees.length);
-    canopies.castShadow = true;
+    canopies.castShadow = false;
 
     const dummy = new THREE.Object3D();
     validTrees.forEach((t, idx) => {

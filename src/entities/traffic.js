@@ -7,9 +7,12 @@ import {
 } from './trafficModels.js';
 
 export const DENSITY_PRESETS = {
-  low: 60,
-  normal: 140,
-  heavy: 240,
+  low: 32,
+  normal: 65,
+  medium: 65,
+  high: 110,
+  heavy: 120,
+  ultra: 150,
 };
 
 const TYPE_DISTRIBUTION = [
@@ -35,7 +38,7 @@ const TYPE_DISTRIBUTION = [
 ];
 
 const GRID_CELL = 36;
-const MAX_POOL = DENSITY_PRESETS.heavy;
+const MAX_POOL = DENSITY_PRESETS.ultra;
 
 export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, flyover) {
   const flyoverY = (o) => (o.p.layer === 1 && flyover?.surfaceAt(o.x, o.z)) || 0;
@@ -146,7 +149,10 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
   }
 
   function update(dt, playerPos, hornActive = false, nowMs = performance.now()) {
-    const activeCount = DENSITY_PRESETS[densityMode];
+    const isMobile =
+      typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600;
+    const presetCount = DENSITY_PRESETS[densityMode] ?? DENSITY_PRESETS.normal;
+    const activeCount = isMobile ? Math.min(presetCount, 48) : presetCount;
     const blink = Math.floor(nowMs / 220) % 2 === 0;
     spatialGrid.clear();
     visibleCount = 0;

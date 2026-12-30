@@ -30,13 +30,18 @@ export function createAudioManager(settingsStore) {
 
   function unlock() {
     if (unlocked) {
-      if (ctx && ctx.state === 'suspended') ctx.resume();
+      if (ctx && ctx.state === 'suspended') ctx.resume?.().catch(() => {});
       return;
     }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
 
-    ctx = new AudioCtx();
+    try {
+      ctx = new AudioCtx();
+    } catch {
+      return;
+    }
+    if (ctx.state === 'suspended') ctx.resume?.().catch(() => {});
     masterGain = ctx.createGain();
     engineBus = ctx.createGain();
     trafficBus = ctx.createGain();
@@ -70,6 +75,21 @@ export function createAudioManager(settingsStore) {
     unlocked = true;
     applyVolumes();
     vehicle.playStartup();
+  }
+
+  // iOS Safari / mobile Chrome require AudioContext unlock inside a direct user gesture
+  if (typeof window !== 'undefined') {
+    const gestureUnlock = () => {
+      unlock();
+      if (ctx && ctx.state === 'running') {
+        window.removeEventListener('touchstart', gestureUnlock);
+        window.removeEventListener('pointerdown', gestureUnlock);
+        window.removeEventListener('keydown', gestureUnlock);
+      }
+    };
+    window.addEventListener('touchstart', gestureUnlock, { passive: true });
+    window.addEventListener('pointerdown', gestureUnlock, { passive: true });
+    window.addEventListener('keydown', gestureUnlock, { passive: true });
   }
 
   function applyVolumes() {
