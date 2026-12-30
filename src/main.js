@@ -113,17 +113,20 @@ async function init() {
     const { renderer, camera, cityScene, sunLight, updateSunTarget } = createEngine();
     const qualityManager = createQualityManager({ renderer, sunLight });
     qualityManager.apply(settingsStore.get().graphics || qualityManager.detectRecommended());
-    // Full 16.5k-building vrahm-city-package is ~89M total verts (17s build, 500MB+ VRAM)
-    // and crashes iOS Safari/mobile tabs. Use the fast optimized city on phones; full package on desktop.
+    // Full 16.5k-building vrahm-city-package is ~89.7M vertices (~2.4 GB unindexed VRAM) and
+    // crashes WebGL contexts into a blank screen on desktop & mobile. Opt-in via ?newcity=1 only.
     const isMobDevice =
       typeof window !== 'undefined' &&
       (Math.min(window.innerWidth, window.innerHeight) < 600 ||
         /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ''));
+    const optInNewCity =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('newcity') === '1';
     const vrahmKeys = ['pois', 'green', 'roads', 'buildings', 'kit_places', 'kit_roads', 'kit_buildings', 'osm'];
     const vrahmData = {};
     let vrahmCity = null;
     let useNewCity = false;
-    if (!isMobDevice) {
+    if (optInNewCity && !isMobDevice) {
       loadingBar.style.width = '40%';
       loadingStatus.textContent = 'Loading Ahmedabad city package...';
       try {
@@ -207,11 +210,11 @@ async function init() {
       player.mesh.position
     );
 
-    // Compact 1-tap quick-jump strip so users can instantly visit Garden Court & Highway Heights
+    // Compact 1-tap quick-jump strip positioned cleanly BELOW the top-right GPS NAV minimap
     const quickBar = document.createElement('div');
     quickBar.id = 'vrahm-quick-props';
     quickBar.style.cssText =
-      'position:fixed;top:max(54px,env(safe-area-inset-top,54px));right:8px;z-index:45;display:flex;flex-direction:column;gap:5px';
+      'position:fixed;top:max(242px,env(safe-area-inset-top,242px));right:12px;z-index:45;display:flex;gap:6px';
     const addQuickBtn = (label, fn) => {
       const b = document.createElement('button');
       b.type = 'button';
