@@ -180,7 +180,10 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
     const isMobile =
       typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600;
     const presetCount = DENSITY_PRESETS[densityMode] ?? DENSITY_PRESETS.normal;
-    const activeCount = isMobile ? Math.min(presetCount, 48) : presetCount;
+    const activeCount = Math.min(
+      traffic.length,
+      isMobile ? Math.min(presetCount, 36) : presetCount
+    );
     const blink = Math.floor(nowMs / 220) % 2 === 0;
     spatialGrid.clear();
     visibleCount = 0;
@@ -248,7 +251,7 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
 
     for (let idx = 0; idx < activeCount; idx++) {
       const o = traffic[idx];
-      if (!o.m.visible) continue;
+      if (!o || !o.m || !o.m.visible) continue;
 
       if (o.distSq >= 280 * 280) {
         o.m.position.set(o.x, flyoverY(o), o.z);
