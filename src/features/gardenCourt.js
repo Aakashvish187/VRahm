@@ -208,9 +208,63 @@ export function createGardenCourt(scene, { toLatLng } = {}) {
 
     let mode = 'exterior'; // 'exterior' | 'interior' | 'walk' | 'tour'
     let inInterior = false;
-    let isNight = false;
+    let lightMode = 0; // 0: Day, 1: Evening, 2: Night
+    let roomLightsOn = true;
+    let tvOn = false;
+    let doorsOpen = false;
     let tourStart = 0;
     const keys = {};
+
+    // Locate real interactive meshes inside the supplied GLB
+    let tvMesh = null;
+    const doorMeshes = [];
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      const n = String(o.name || '');
+      if (/Television screen/i.test(n)) {
+        tvMesh = o;
+        if (o.material) o.material = o.material.clone();
+      } else if (/door/i.test(n) && n.startsWith('INTERIOR |')) {
+        doorMeshes.push({ mesh: o, baseRotY: o.rotation.y, basePos: o.position.clone() });
+      }
+    });
+
+    const toggleTV = (btn) => {
+      tvOn = !tvOn;
+      if (tvMesh?.material) {
+        tvMesh.material.emissive = new THREE.Color(tvOn ? 0x3b82f6 : 0x000000);
+        tvMesh.material.emissiveIntensity = tvOn ? 2.4 : 0;
+      }
+      if (btn) btn.textContent = tvOn ? 'TV: ON (E)' : 'TV: OFF (E)';
+      statusBar.textContent = tvOn ? 'Television switched ON' : 'Television switched OFF';
+    };
+
+    const toggleDoors = (btn) => {
+      doorsOpen = !doorsOpen;
+      if (btn) btn.textContent = doorsOpen ? 'Doors: OPEN (E)' : 'Doors: CLOSED (E)';
+      statusBar.textContent = doorsOpen ? 'Apartment doors opened' : 'Apartment doors closed';
+    };
+
+    const toggleRoomLights = (btn) => {
+      roomLightsOn = !roomLightsOn;
+      aptLight.intensity = roomLightsOn ? (lightMode === 2 ? 38 : 22) : 0;
+      if (btn) btn.textContent = roomLightsOn ? 'Lights: ON' : 'Lights: OFF';
+      statusBar.textContent = roomLightsOn ? 'Room lights ON' : 'Room lights OFF';
+    };
+
+    const goToFloor = (fl) => {
+      mode = 'exterior';
+      inInterior = false;
+      controls.enabled = true;
+      roomBar.hidden = false;
+      const y = 3.5 + (fl - 1) * 3.4;
+      camera.position.set(-56, y + 6, 36);
+      controls.target.set(-20, y + 1.5, -8);
+      controls.update();
+      statusBar.textContent = fl === 1
+        ? 'Tower A · Floor 01 (Furnished Sample Apartment)'
+        : `Tower A · Floor ${String(fl).padStart(2, '0')} (Exterior inspection only)`;
+    };
 
     const statusBar = document.createElement('div');
     statusBar.style.cssText =
@@ -313,29 +367,54 @@ export function createGardenCourt(scene, { toLatLng } = {}) {
       statusBar.textContent = 'Cinematic Tour · Orbiting Garden Court towers & grounds';
     };
 
-    const toggleNight = (btn) => {
-      isNight = !isNight;
-      stage.background.set(isNight ? 0x0f1926 : 0xa9b9bd);
-      stage.fog.color.set(isNight ? 0x0f1926 : 0xa9b9bd);
-      sun.intensity = isNight ? 0.3 : 3.1;
-      hemi.intensity = isNight ? 0.4 : 1.9;
-      aptLight.intensity = isNight ? 38 : 22;
-      renderer.toneMappingExposure = isNight ? 1.55 : 1.15;
-      btn.textContent = isNight ? 'Day View' : 'Night View';
+    const cycleLighting = (btn) => {
+      lightMode = (lightMode + 1) % 3; // 0 Day, 1 Evening, 2 Night
+      const presets = [
+        { label: 'Day View', bg: 0xa9b9bd, sun: 3.1, sunCol: 0xffedcf, hemi: 1.9, apt: 22, exp: 1.15 },
+        { label: 'Evening View', bg: 0xd9925a, sun: 2.3, sunCol: 0xffa863, hemi: 1.1, apt: 28, exp: 1.08 },
+        { label: 'Night View', bg: 0x0f1926, sun: 0.3, sunCol: 0x6ea0ff, hemi: 0.4, apt: 38, exp: 1.55 },
+      ];
+      const p = presets[lightMode];
+      stage.background.set(p.bg);
+      stage.fog.color.set(p.bg);
+      sun.intensity = p.sun;
+      sun.color.set(p.sunCol);
+      hemi.intensity = p.hemi;
+      aptLight.intensity = roomLightsOn ? p.apt : 0;
+      renderer.toneMappingExposure = p.exp;
+      btn.textContent = p.label;
     };
+
+    // Floor selector bar (Tower A floors 01-08)
+    const floorBar = document.createElement('div');
+    floorBar.style.cssText =
+      'position:absolute;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:4px;z-index:2';
+    for (let fl = 1; fl <= 8; fl++) {
+      const fb = mkBtn(fl === 1 ? 'F1 ★' : `F${fl}`, () => goToFloor(fl));
+      fb.style.minHeight = '32px';
+      fb.style.padding = '4px 8px';
+      floorBar.appendChild(fb);
+    }
+    canvasWrap.appendChild(floorBar);
 
     // Top control toolbar
     const topBar = document.createElement('div');
     topBar.style.cssText =
       'position:absolute;top:max(10px,env(safe-area-inset-top,10px));left:10px;right:10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center';
-    const nightBtn = mkBtn('Night View', () => toggleNight(nightBtn));
+    const lightBtn = mkBtn('Day View', () => cycleLighting(lightBtn));
+    const tvBtn = mkBtn('TV: OFF (E)', () => toggleTV(tvBtn));
+    const doorBtn = mkBtn('Doors: CLOSED (E)', () => toggleDoors(doorBtn));
+    const rLightBtn = mkBtn('Lights: ON', () => toggleRoomLights(rLightBtn));
     topBar.append(
       mkBtn('✕ Back to City', () => closeViewer()),
       mkBtn('Exterior View', enterExterior),
       mkBtn('Interior View', enterInterior),
       mkBtn('Walk Mode', toggleWalk),
       mkBtn('Cinematic Tour', toggleTour),
-      nightBtn,
+      lightBtn,
+      tvBtn,
+      doorBtn,
+      rLightBtn,
       mkBtn('Reset Camera', enterExterior)
     );
     canvasWrap.appendChild(topBar);
@@ -374,6 +453,10 @@ export function createGardenCourt(scene, { toLatLng } = {}) {
 
     const onKeyDown = (e) => {
       if (e.key === 'Escape') closeViewer();
+      if (e.key === 'e' || e.key === 'E') {
+        toggleTV(tvBtn);
+        toggleDoors(doorBtn);
+      }
       keys[e.key.toLowerCase()] = true;
     };
     const onKeyUp = (e) => { keys[e.key.toLowerCase()] = false; };
@@ -430,6 +513,14 @@ export function createGardenCourt(scene, { toLatLng } = {}) {
     const animate = (now) => {
       if (!alive) return;
       const dt = Math.min(clock.getDelta(), 0.05);
+      // Smoothly animate doors open/close and subtle TV glow pulse when ON
+      for (const d of doorMeshes) {
+        const targetOffset = doorsOpen ? 1.05 : 0;
+        d.mesh.position.x += (d.basePos.x + targetOffset - d.mesh.position.x) * Math.min(1, dt * 6);
+      }
+      if (tvOn && tvMesh?.material) {
+        tvMesh.material.emissiveIntensity = 2.0 + Math.sin(now * 0.006) * 0.55;
+      }
       if (mode === 'walk') {
         camera.getWorldDirection(fwd);
         fwd.y = 0;
