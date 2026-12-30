@@ -1149,6 +1149,7 @@ async function init() {
         const tod = timeOfDay.update(dt);
         player.setNightLights(tod.isNight, settingsStore.get().graphics !== 'low');
         traffic.setNightMode(tod.isNight);
+        city.setNight?.(tod.isNight);
         landmarks3D.setNightMode?.(tod.isNight);
         player.setIndicators(currentIndicator, now);
 

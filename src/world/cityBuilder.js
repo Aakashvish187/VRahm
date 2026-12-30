@@ -1,3 +1,4 @@
+import { createTrees, createStreetLamps } from './streetFx.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCityMaterials } from './materials.js';
@@ -406,50 +407,11 @@ export function buildCity(scene, data, osmMeta = null) {
   };
   const hitsBuilding = solid;
   solid = (x, z) => hitsBuilding(x, z) || hitsTree(x, z);
-  if (validTrees.length > 0) {
-    const trunkGeo = new THREE.CylinderGeometry(0.16, 0.25, 2.2, 6);
-    trunkGeo.translate(0, 1.1, 0);
-    const canopyGeo = new THREE.CylinderGeometry(0.55, 1.45, 2.7, 7);
-    canopyGeo.translate(0, 3.25, 0);
+  createTrees(scene, validTrees);
 
-    const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, validTrees.length);
-    const canopies = new THREE.InstancedMesh(canopyGeo, mats.treeCanopy, validTrees.length);
-    canopies.castShadow = false;
-
-    const dummy = new THREE.Object3D();
-    validTrees.forEach((t, idx) => {
-      dummy.position.set(t.x, 0, t.z);
-      dummy.rotation.y = idx * 1.1;
-      dummy.scale.setScalar(t.scale);
-      dummy.updateMatrix();
-      trunks.setMatrixAt(idx, dummy.matrix);
-      canopies.setMatrixAt(idx, dummy.matrix);
-    });
-    scene.add(trunks, canopies);
-  }
-
-  // Instanced streetlights
+  // Instanced streetlights with soft night pools & halos
   const validLamps = lampCandidates.filter((l) => !solid(l.x, l.z) && !onRoad(l.x, l.z, 0.3)).slice(0, 600);
-  if (validLamps.length > 0) {
-    const poleGeo = new THREE.CylinderGeometry(0.08, 0.12, 5.5, 6);
-    poleGeo.translate(0, 2.75, 0);
-    const bulbGeo = new THREE.BoxGeometry(0.45, 0.16, 0.25);
-    bulbGeo.translate(0, 5.5, 0);
-
-    const poles = new THREE.InstancedMesh(poleGeo, mats.pole, validLamps.length);
-    const bulbs = new THREE.InstancedMesh(bulbGeo, mats.lampGlow, validLamps.length);
-
-    const dummy = new THREE.Object3D();
-    validLamps.forEach((l, idx) => {
-      dummy.position.set(l.x, 0, l.z);
-      dummy.rotation.y = -l.angle;
-      dummy.scale.setScalar(1);
-      dummy.updateMatrix();
-      poles.setMatrixAt(idx, dummy.matrix);
-      bulbs.setMatrixAt(idx, dummy.matrix);
-    });
-    scene.add(poles, bulbs);
-  }
+  const setNight = createStreetLamps(scene, validLamps);
 
   // Real OSM POI Labels (D.t)
   const poiSprites = [];
@@ -489,6 +451,7 @@ export function buildCity(scene, data, osmMeta = null) {
   }
 
   return {
+    setNight,
     paths,
     nodes,
     solid,
