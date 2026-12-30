@@ -238,6 +238,8 @@ async function init() {
       camSys.snapToCar(player.mesh, player.anchors);
       highwayHeights.openPropertyExplorer();
     });
+    // Hide quick-jump bar on initial home screen
+    quickBar.hidden = true;
     document.body.appendChild(quickBar);
     traffic.setDensity(settingsStore.get().traffic);
     const pedestrians = createPedestrianSystem(cityScene, city.paths, city.solid);
@@ -345,6 +347,8 @@ async function init() {
       $('dashboard-hud').hidden = !showDriveHud;
       $('touch-controls').hidden = !showDriveHud;
       $('mission-hud').hidden = !showMissionHud;
+      const qp = $('vrahm-quick-props');
+      if (qp) qp.hidden = !showDriveHud;
       mobileShell?.setDrivingMode(showDriveHud);
     }
 
@@ -1220,11 +1224,28 @@ async function init() {
 
     let last = performance.now();
     let homeOrbitAngle = 0;
+    let loopErrorShown = false;
+
+    function showLoopError(err) {
+      if (loopErrorShown) return;
+      loopErrorShown = true;
+      console.error('[VRAHM loop error]', err);
+      const b = document.createElement('div');
+      b.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:9999;max-width:92vw;padding:8px 14px;border-radius:10px;background:#8e1b1b;color:#fff;font:600 12px monospace;border:1px solid #ff8a8a';
+      b.textContent = `Render error: ${err?.message || err}`;
+      document.body.appendChild(b);
+    }
+
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      showLoopError(new Error('WebGL context lost — GPU memory limit reached.'));
+    });
 
     function loop(now) {
       requestAnimationFrame(loop);
-      const dt = Math.min((now - last) / 1000 || 0, 0.05);
-      last = now;
+      try {
+        const dt = Math.min((now - last) / 1000 || 0, 0.05);
+        last = now;
 
       const st = gsm.getState();
 
@@ -1543,7 +1564,10 @@ async function init() {
       if (isMobDevice) {
         if ((loop._fc = (loop._fc || 0) + 1) % 3 === 0) renderer.shadowMap.needsUpdate = true;
       }
-      renderer.render(cityScene, camera);
+        renderer.render(cityScene, camera);
+      } catch (err) {
+        showLoopError(err);
+      }
     }
 
     requestAnimationFrame(loop);
