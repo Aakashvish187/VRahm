@@ -12,6 +12,7 @@ import { createPlayerCar } from './entities/playerCar.js';
 import { createTrafficSystem } from './entities/traffic.js';
 import { createPropertyMarkers } from './features/properties.js';
 import { createFlatTour } from './features/flatTour.js';
+import { createHighwayHeights } from './features/highwayHeights.js';
 import { createInputManager } from './input/controls.js';
 import { createDrivingHud } from './ui/drivingHud.js';
 import { localToLatLng, formatLatLng } from './geo/coords.js';
@@ -168,7 +169,8 @@ async function init() {
     propertyStore.loadVerifiedProjects();
 
     const flatTour = createFlatTour();
-    const worldSolid = (x, z) => city.solid(x, z);
+    const highwayHeights = createHighwayHeights(cityScene, { toLatLng: localToLatLng });
+    const worldSolid = (x, z) => city.solid(x, z) || highwayHeights.hits(x, z);
     const hud = createDrivingHud();
     const routePlanner = createRoutePlanner(
       cityScene,
@@ -178,7 +180,7 @@ async function init() {
       iskconBridge
     );
     const lmPlaces = globalThis.__vrahmLandmarks?.getSearchPlaces?.(localToLatLng) || [];
-    if (lmPlaces.length) routePlanner.registerPlaces(lmPlaces);
+    routePlanner.registerPlaces([...lmPlaces, highwayHeights.getSearchPlace()]);
     const navMinimap = createNavigationMinimap($('mob-minimap-canvas'), city.paths);
     const mobMinimapModeBtn = $('mob-minimap-mode');
     if (mobMinimapModeBtn) {
@@ -1235,6 +1237,7 @@ async function init() {
           const elevY = iskconBridge.getElevationAt(state.position.x, state.position.z, state.y || 0);
           player.setElevation(elevY);
           globalThis.__vrahmLandmarks?.update(player.mesh.position, (state.speedKmh || 0) / 3.6);
+          highwayHeights.update(player.mesh.position, (state.speedKmh || 0) / 3.6);
 
           policeAI.update(dt, now, state, {
             enforcementEnabled: drivingRules.getRuleMode() !== 'FREE_DRIVE',
