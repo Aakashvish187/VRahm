@@ -1716,26 +1716,26 @@ async function init() {
           const turnBanner = $('gps-turn-banner');
           if (prog) {
             navMinimap.update(state.position, state.angle, prog.activePoints, prog.closestIdx, prog.destPos);
-            const bucket = prog.arrived ? 'arrived' : prog.distToTurn <= 60 ? '50' : prog.distToTurn <= 120 ? '100' : 'far';
+            const isRealTurn = prog.nextTurn && prog.nextTurn !== 'Continue Straight';
+            const bucket = prog.arrived ? 'arrived' : isRealTurn && prog.distToTurn <= 65 && prog.distToTurn > 12 ? 'turn' : 'far';
             const voiceKey = `${prog.nextTurn}:${bucket}`;
             if (window.__vaLastNavVoice !== voiceKey) {
               window.__vaLastNavVoice = voiceKey;
               if (prog.arrived) {
                 voiceNav.speak(`You have arrived at ${prog.name}.`, { priority: 'high' });
-              } else if (bucket === '50' || bucket === '100') {
-                voiceNav.speak(`${prog.nextTurn} in ${prog.distToTurn} meters.`, { priority: 'normal' });
+              } else if (bucket === 'turn') {
+                voiceNav.speak(`${prog.nextTurn}.`, { priority: 'normal', cooldownMs: 18000 });
               }
             }
             if (prog.offRoute && !prog.arrived) {
               const lastRerouteAt = window.__vaLastRerouteAt || 0;
-              if (now - lastRerouteAt >= 3500) {
+              if (now - lastRerouteAt >= 6000) {
                 window.__vaLastRerouteAt = now;
                 const reroute = routePlanner.recalculate(state.position);
                 if (reroute?.playable) {
                   mapLibre.drawRoutePolyline(reroute.latLngPoints);
                   fullMap?.drawRoute(reroute.latLngPoints);
                   showFeedback('Recalculating route...', 'info');
-                  voiceNav.speak('Recalculating route.', { priority: 'normal', cooldownMs: 8000 });
                 } else if (reroute?.reason) {
                   showFeedback(reroute.reason, 'warn');
                 }

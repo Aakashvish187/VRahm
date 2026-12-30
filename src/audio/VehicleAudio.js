@@ -148,13 +148,13 @@ export function createVehicleAudio(ctx, engineBus, effectsBus, hornBus = effects
     const baseHz = engCfg.baseHz ?? 42;
     const maxHz = engCfg.maxHz ?? 167;
     const filterBase = engCfg.filterBase ?? 180;
-    const baseFreq = baseHz + rpm * (maxHz - baseHz);
-    oscLow.frequency.setTargetAtTime(baseFreq, t, 0.04);
-    oscMid.frequency.setTargetAtTime(baseFreq * 1.98, t, 0.04);
-    engineFilter.frequency.setTargetAtTime(filterBase + rpm * 650 + throttle * 280, t, 0.05);
+    const baseFreq = baseHz + rpm * (maxHz - baseHz) * 0.85;
+    oscLow.frequency.setTargetAtTime(baseFreq, t, 0.05);
+    oscMid.frequency.setTargetAtTime(baseFreq * 1.5, t, 0.05);
+    engineFilter.frequency.setTargetAtTime(Math.min(540, filterBase + rpm * 290 + throttle * 120), t, 0.06);
 
-    const engVol = 0.045 + rpm * 0.065 + throttle * 0.035;
-    engineGain.gain.setTargetAtTime(engVol, t, 0.05);
+    const engVol = 0.028 + rpm * 0.036 + throttle * 0.018;
+    engineGain.gain.setTargetAtTime(engVol, t, 0.06);
 
     if (vehicleState.gear && vehicleState.gear !== lastGear) {
       if (lastGear !== 'N' && vehicleState.gear !== 'N') playGearShift();
@@ -173,7 +173,7 @@ export function createVehicleAudio(ctx, engineBus, effectsBus, hornBus = effects
     const surf = vehicleState.surfaceType || 'asphalt';
     const speedNorm = Math.min(1, speed / 120);
     const roadFreq = surf === 'wet_asphalt' ? 920 : surf === 'dirt' || surf === 'rough' ? 190 : 320;
-    const roadVol = speed > 3 ? (0.012 + speedNorm * (surf === 'wet_asphalt' ? 0.055 : surf === 'dirt' || surf === 'rough' ? 0.065 : 0.032)) : 0;
+    const roadVol = speed > 3 ? (0.006 + speedNorm * (surf === 'wet_asphalt' ? 0.028 : surf === 'dirt' || surf === 'rough' ? 0.034 : 0.016)) : 0;
     roadFilter.frequency.setTargetAtTime(roadFreq + speedNorm * 240, t, 0.08);
     roadGain.gain.setTargetAtTime(roadVol, t, 0.08);
 

@@ -11,7 +11,7 @@ export function createVoiceNavigation({ settingsStore, musicManager, onSubtitle 
   let lastSpokenText = '';
   let lastSpokenAt = 0;
 
-  function speak(text, { priority = 'normal', cooldownMs = 6000 } = {}) {
+  function speak(text, { priority = 'normal', cooldownMs = 18000 } = {}) {
     if (!text) return;
     const s = settingsStore.get();
     if (!enabled || s.audio?.muted) return;

@@ -270,7 +270,7 @@ export const TRAFFIC_TYPES = {
 };
 
 const customGlbCounts = new Map();
-const MAX_CLONES_PER_CUSTOM_GLB = 3;
+const MAX_CLONES_PER_CUSTOM_GLB = 12;
 
 export function createTrafficVehicleMesh(type, variantIdx = 0) {
   const spec = TRAFFIC_TYPES[type] || TRAFFIC_TYPES.hatchback;

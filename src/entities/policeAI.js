@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { loadGlbOnce, normalizeVehicleClone } from './vehicleModelLoader.js';
 
 export const POLICE_STATES = {
   PATROLLING: 'PATROLLING',
@@ -72,6 +73,23 @@ export function createPoliceAI(scene, pool, nodes) {
     }
 
     g.add(body, cabin, stripe, redBar, blueBar);
+
+    if (typeof window !== 'undefined') {
+      loadGlbOnce('/models/vehicles/traffic/emergency/2013_ford_shelby_gt500_-_patrol.glb')
+        .then((glbScene) => {
+          const clone = normalizeVehicleClone(glbScene, 4.78, false);
+          g.children.forEach((c) => {
+            if (c !== redBar && c !== blueBar) c.visible = false;
+          });
+          redBar.scale.setScalar(0.55);
+          blueBar.scale.setScalar(0.55);
+          redBar.position.set(0.2, 1.48, -0.15);
+          blueBar.position.set(-0.2, 1.48, -0.15);
+          g.add(clone);
+        })
+        .catch(() => {});
+    }
+
     return { g, redBar, blueBar };
   }
 

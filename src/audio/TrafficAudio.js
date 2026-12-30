@@ -75,8 +75,8 @@ export function createTrafficAudio(ctx, trafficBus) {
     }
 
     let nearest = null;
-    let nearestDistSq = 48 * 48;
-    let nearestEmergencyDistSq = 55 * 55;
+    let nearestDistSq = 38 * 38;
+    let nearestEmergencyDistSq = 30 * 30;
     for (const o of trafficList) {
       if (!o.m.visible || o.speed < 0.8) continue;
       const dSq = (o.x - playerPos.x) ** 2 + (o.z - playerPos.z) ** 2;
@@ -89,12 +89,12 @@ export function createTrafficAudio(ctx, trafficBus) {
       }
     }
 
-    if (nearestEmergencyDistSq < 55 * 55) {
+    if (nearestEmergencyDistSq < 30 * 30) {
       const eDist = Math.sqrt(nearestEmergencyDistSq);
-      const eAtten = Math.max(0, 1 - eDist / 55);
-      const tone = Math.floor(t * 2.5) % 2 === 0 ? 780 : 580;
-      sirenOsc.frequency.setTargetAtTime(tone, t, 0.04);
-      sirenGain.gain.setTargetAtTime(eAtten * eAtten * 0.075, t, 0.06);
+      const eAtten = Math.max(0, 1 - eDist / 30);
+      const tone = Math.floor(t * 2.5) % 2 === 0 ? 740 : 560;
+      sirenOsc.frequency.setTargetAtTime(tone, t, 0.05);
+      sirenGain.gain.setTargetAtTime(eAtten * eAtten * 0.018, t, 0.08);
     } else {
       sirenGain.gain.setTargetAtTime(0, t, 0.08);
     }
@@ -123,9 +123,9 @@ export function createTrafficAudio(ctx, trafficBus) {
       panner.pan.setTargetAtTime(Math.max(-0.9, Math.min(0.9, -lateral)), t, 0.06);
     }
 
-    // Occasional spatial Indian traffic horn (non-overwhelming, 5-9.5s cooldown)
-    if (dist < 30 && nearest.speed < 4.5 && t > nextTrafficHornAt) {
-      nextTrafficHornAt = t + 5.0 + Math.random() * 4.5;
+    // Occasional gentle spatial Indian traffic horn (10-18s cooldown)
+    if (dist < 24 && nearest.speed < 4.0 && t > nextTrafficHornAt) {
+      nextTrafficHornAt = t + 10.0 + Math.random() * 8.0;
       const hFreq =
         nearest.type === 'auto' || nearest.type === 'erickshaw'
           ? 540
@@ -136,8 +136,8 @@ export function createTrafficAudio(ctx, trafficBus) {
               : 430;
       hornOsc.frequency.setValueAtTime(hFreq, t);
       hornGain.gain.setValueAtTime(0.001, t);
-      hornGain.gain.linearRampToValueAtTime(atten * 0.055, t + 0.02);
-      hornGain.gain.setTargetAtTime(0, t + 0.16, 0.03);
+      hornGain.gain.linearRampToValueAtTime(atten * 0.025, t + 0.02);
+      hornGain.gain.setTargetAtTime(0, t + 0.14, 0.03);
     }
   }
 
