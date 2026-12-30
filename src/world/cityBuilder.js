@@ -336,8 +336,8 @@ export function buildCity(scene, data, osmMeta = null) {
     return inside;
   }
 
-  // Collision check against building footprints
-  const solid = (x, z) =>
+  // Collision check against building footprints (extended below with solid tree trunks)
+  let solid = (x, z) =>
     (grid[`${Math.floor(x / 50)},${Math.floor(z / 50)}`] || []).some((rec) =>
       pointInPoly(rec.poly, x, z)
     );
@@ -377,7 +377,33 @@ export function buildCity(scene, data, osmMeta = null) {
   }
 
   // Instanced roadside trees (filtered so none spawn inside buildings)
-  const validTrees = treeCandidates.filter((t) => !solid(t.x, t.z)).slice(0, 900);
+  // True when (x,z) lies within a road plus a margin
+  const onRoad = (x, z, margin) =>
+    paths.some(({ w, q }) =>
+      q.some((b, i) => {
+        if (!i) return false;
+        const a = q[i - 1], dx = b.x - a.x, dz = b.y - a.y;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.y) * dz) / (dx * dx + dz * dz || 1)));
+        return Math.hypot(x - a.x - dx * t, z - a.y - dz * t) < w / 2 + margin;
+      })
+    );
+  const validTrees = treeCandidates.filter((t) => !solid(t.x, t.z) && !onRoad(t.x, t.z, 1.2)).slice(0, 900);
+  const trunksMap = new Map();
+  for (const t of validTrees) {
+    const key = Math.floor(t.x / 10) + ',' + Math.floor(t.z / 10);
+    trunksMap.set(key, [...(trunksMap.get(key) || []), t]);
+  }
+  const hitsTree = (x, z) => {
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        const cell = trunksMap.get((Math.floor(x / 10) + i) + ',' + (Math.floor(z / 10) + j));
+        if (cell?.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 0.25)) return true;
+      }
+    }
+    return false;
+  };
+  const hitsBuilding = solid;
+  solid = (x, z) => hitsBuilding(x, z) || hitsTree(x, z);
   if (validTrees.length > 0) {
     const trunkGeo = new THREE.CylinderGeometry(0.16, 0.25, 2.2, 6);
     trunkGeo.translate(0, 1.1, 0);
@@ -401,7 +427,7 @@ export function buildCity(scene, data, osmMeta = null) {
   }
 
   // Instanced streetlights
-  const validLamps = lampCandidates.filter((l) => !solid(l.x, l.z)).slice(0, 600);
+  const validLamps = lampCandidates.filter((l) => !solid(l.x, l.z) && !onRoad(l.x, l.z, 0.3)).slice(0, 600);
   if (validLamps.length > 0) {
     const poleGeo = new THREE.CylinderGeometry(0.08, 0.12, 5.5, 6);
     poleGeo.translate(0, 2.75, 0);

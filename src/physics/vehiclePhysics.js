@@ -510,6 +510,28 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
         sepX += hit.nx * 0.35;
         sepZ += hit.nz * 0.35;
       }
+      // Bounce cleanly off solid buildings/trees, and knock struck vehicles by speed & size
+      const impact = Math.hypot(nextVx, nextVz);
+      if (hit.type === 'building' && impact > 3) {
+        outVx = -nextVx * 0.45;
+        outVz = -nextVz * 0.45;
+      }
+      const struck = hit.hitObj;
+      if (hit.type === 'traffic' && struck) {
+        const sdx = struck.m.position.x - state.x;
+        const sdz = struck.m.position.z - state.z;
+        const sd = Math.hypot(sdx, sdz) || 1;
+        const closing = (nextVx * sdx + nextVz * sdz) / sd;
+        if (closing > 0.5) {
+          // Heavier/longer vehicles move less
+          const share = 1.6 / (1 + (struck.spec?.length || 4) / 4);
+          struck.kx = (sdx / sd) * closing * share + nextVx * 0.25;
+          struck.kz = (sdz / sd) * closing * share + nextVz * 0.25;
+          struck.spin = (Math.random() < 0.5 ? -1 : 1) * Math.min(5, closing * 0.35);
+          outVx = nextVx - (sdx / sd) * closing * 1.35;
+          outVz = nextVz - (sdz / sd) * closing * 1.35;
+        }
+      }
       state.x = sepX;
       state.z = sepZ;
       state.vx = outVx;
@@ -525,12 +547,6 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
       const rCos = Math.cos(state.angle);
       vForward = state.vx * rSin + state.vz * rCos;
 
-      // Apply reaction to struck AI traffic vehicle
-      if (hit.hitObj && collisionCooldown <= 0) {
-        hit.hitObj.speed = Math.max(0, (hit.hitObj.speed || 0) * 0.2);
-        const sideSign = hit.localX >= 0 ? -1 : 1;
-        hit.hitObj.laneShift = Math.max(-2.0, Math.min(2.0, (hit.hitObj.laneShift || 0) + sideSign * (0.4 + severity * 0.9)));
-      }
       if (collisionCooldown <= 0) collisionCooldown = 0.12;
     } else {
       state.x = nextX;

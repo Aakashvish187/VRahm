@@ -111,10 +111,9 @@ function makeAsphaltPbrTextures(size = 512) {
       const dryVal = Math.max(175, Math.min(248, 242 - wear * 42 + (height[i] - 0.5) * 26));
       let val = dryVal;
       if (w > 0.01) {
-        const pm = puddleMask[i];
-        // Puddle centers reach ~0.06 (15/255), damp asphalt ~0.50 (128/255), dry high ridges ~0.82
-        const puddleWeight = Math.max(0, Math.min(1, (pm - (0.65 - w * 0.35)) * 3.2));
-        const wetTarget = puddleWeight > 0.5 ? 16 : 128 + (1 - pm) * 75;
+        // Even wet asphalt sheen (no dark mirror puddle blobs): smooth roughness ~0.42–0.57
+        const grain = (height[i] - 0.5) * 20;
+        const wetTarget = 126 + (1 - wear * 0.5) * 14 + grain;
         val = dryVal + (wetTarget - dryVal) * w;
       }
       const b = Math.max(14, Math.min(250, Math.round(val)));

@@ -306,8 +306,24 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
       if (stopGap === 0) o.speed = 0;
       const nextStep = Math.min(o.speed * dt, stopGap);
       if (!solid || !solid(o.x + o.dx * 0.5, o.z + o.dz * 0.5)) {
-        o.m.position.set(o.x, flyoverY(o), o.z);
-        o.m.rotation.y = Math.atan2(o.dx, o.dz);
+        // Crash knock-back: slide and spin, then drift back to the lane
+        o.ox = (o.ox || 0) + (o.kx || 0) * dt;
+        o.oz = (o.oz || 0) + (o.kz || 0) * dt;
+        o.yaw = (o.yaw || 0) + (o.spin || 0) * dt;
+        const drag = Math.exp(-3 * dt);
+        o.kx = (o.kx || 0) * drag;
+        o.kz = (o.kz || 0) * drag;
+        o.spin = (o.spin || 0) * drag;
+        if (Math.hypot(o.kx, o.kz) > 0.4) {
+          o.speed = 0;
+        } else {
+          const back = Math.exp(-0.6 * dt);
+          o.ox *= back;
+          o.oz *= back;
+          o.yaw *= back;
+        }
+        o.m.position.set(o.x + o.ox, flyoverY(o), o.z + o.oz);
+        o.m.rotation.y = Math.atan2(o.dx, o.dz) + o.yaw;
       }
       advanceAlongGraph(o, nextStep, o.segLen);
     }

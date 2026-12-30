@@ -7,11 +7,11 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 export const DEMO_PLOT = {
-  x: -360,
-  z: 320,
+  x: -495,
+  z: 356,
   heading: 0,
-  gateX: -360,
-  gateZ: 356,
+  gateX: -495,
+  gateZ: 392,
 };
 
 export const SATELLITE_GREENS_BASE = '/models/properties/satellite-greens';

@@ -131,28 +131,36 @@ export function createPropertyStore() {
   }));
 
   function assignDemoCoordinates(pool, solid, isOnRoad = null) {
+    // True when (x,z) lies within a road plus a margin
+    const onRoad = (x, z, margin) =>
+      (isOnRoad && isOnRoad(x, z, margin)) ||
+      pool.some(({ w, q }) =>
+        q.some((b, i) => {
+          if (!i) return false;
+          const a = q[i - 1], dx = b.x - a.x, dz = b.y - a.y;
+          const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.y) * dz) / (dx * dx + dz * dz || 1)));
+          return Math.hypot(x - a.x - dx * t, z - a.y - dz * t) < w / 2 + margin;
+        })
+      );
+    const clear = (cx, cz) =>
+      !onRoad(cx, cz, 32) &&
+      [-28, -14, 0, 14, 28].every((a) =>
+        [-28, -14, 0, 14, 28].every((b) => !solid(cx + a, cz + b))
+      );
     const far = pool.flatMap((p) => p.q).sort((a, b) => a.y - b.y);
     DEMO_SEED.forEach((seed, n) => {
       if (seed.fixedPlot) return;
       const v = far[Math.floor(((n + 0.5) * far.length) / DEMO_SEED.length)];
       let x = v.x + 35;
       let z = v.y;
-      outer: for (let ring = 0; ring <= 16; ring++) {
-        const step = ring * 14;
-        for (const [ox, oz] of [
-          [step, 0],
-          [-step, 0],
-          [0, step],
-          [0, -step],
-          [step, step],
-          [-step, -step],
-        ]) {
-          const cx = v.x + 35 + ox;
-          const cz = v.y + oz;
-          if (!solid(cx, cz) && (!isOnRoad || !isOnRoad(cx, cz, 11))) {
+      search: for (let r = 0; r <= 400; r += 20) {
+        for (let k = 0; k < 16; k++) {
+          const cx = v.x + Math.cos((k * Math.PI) / 8) * r;
+          const cz = v.y + Math.sin((k * Math.PI) / 8) * r;
+          if (clear(cx, cz)) {
             x = cx;
             z = cz;
-            break outer;
+            break search;
           }
         }
       }
