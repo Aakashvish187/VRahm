@@ -344,10 +344,18 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
   }
 
   const isMobile =
-    typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600;
-  const maxClones = isMobile ? 5 : 8;
+    typeof window !== 'undefined' &&
+    (Math.min(window.innerWidth, window.innerHeight) < 600 ||
+      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ''));
+  const maxClones = isMobile ? 3 : 8;
+  // On mobile only auto-download the ultra-light GLBs (<= 7 MB) so phones stay instant & lag-free
+  const LIGHT_ON_MOBILE = new Set(['chennai_auto', 'skyline_v38', 'pontiac_gto']);
 
-  if (spec.glbUrl && typeof window !== 'undefined' && !(isMobile && spec.heavyOnMobile)) {
+  if (
+    spec.glbUrl &&
+    typeof window !== 'undefined' &&
+    (!isMobile || LIGHT_ON_MOBILE.has(type))
+  ) {
     const used = customGlbCounts.get(type) || 0;
     if (used < maxClones) {
       customGlbCounts.set(type, used + 1);

@@ -9,12 +9,23 @@ import { createVehicleParticles } from '../graphics/particles/VehicleParticles.j
  * wheel rotation/steering, brake/reverse lights, suspension, and drift tire smoke.
  */
 export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColor = 0xc92a35) {
-  const main = paths.filter((p) => p.w === 15);
-  const pool = main.length ? main : paths;
-
-  const start = pool
+  const flyoverPts = paths
+    .filter((p) => p.layer === 1 || /flyover|bridge/i.test(p.name || ''))
+    .flatMap((p) => p.q);
+  const farFromFlyover = (v) =>
+    flyoverPts.every((fp) => (v.x - fp.x) ** 2 + (v.y - fp.y) ** 2 > 45 * 45);
+  const groundMain = paths.filter(
+    (p) => p.w >= 12 && (p.layer || 0) === 0 && !/flyover|bridge/i.test(p.name || '')
+  );
+  const openMain = groundMain
     .flatMap((p) => p.q.slice(0, -1).map((v, i) => [v, p.q[i + 1]]))
-    .sort((a, b) => a[0].length() - b[0].length())[0];
+    .filter(([v]) => farFromFlyover(v));
+  const fallbackPool = groundMain.length ? groundMain : paths;
+  const candidates = openMain.length
+    ? openMain
+    : fallbackPool.flatMap((p) => p.q.slice(0, -1).map((v, i) => [v, p.q[i + 1]]));
+
+  const start = candidates.sort((a, b) => a[0].length() - b[0].length())[0];
 
   const startPos = { x: start[0].x, z: start[0].y };
   const startAngle = Math.atan2(start[1].x - start[0].x, start[1].y - start[0].y);
@@ -137,7 +148,7 @@ export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColo
     get profile() {
       return physics.profile;
     },
-    pool,
+    pool: fallbackPool,
     update,
     setVehicle,
     setBodyColor,

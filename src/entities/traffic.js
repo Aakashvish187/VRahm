@@ -42,8 +42,13 @@ const TYPE_DISTRIBUTION = [
 const GRID_CELL = 36;
 const MAX_POOL = DENSITY_PRESETS.ultra;
 
-export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, flyover) {
+export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, flyover, initialPos = null) {
   const flyoverY = (o) => (o.p.layer === 1 && flyover?.surfaceAt(o.x, o.z)) || 0;
+  const isMobInit =
+    typeof window !== 'undefined' &&
+    (Math.min(window.innerWidth, window.innerHeight) < 600 ||
+      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ''));
+  const allocPool = isMobInit ? Math.min(36, MAX_POOL) : MAX_POOL;
   let densityMode = 'normal';
   try {
     const saved = localStorage.getItem('va_traffic_density');
@@ -84,22 +89,27 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
   }
 
   const traffic = [];
-  for (let k = 0; k < MAX_POOL; k++) {
+  for (let k = 0; k < allocPool; k++) {
     const type = TYPE_DISTRIBUTION[k % TYPE_DISTRIBUTION.length];
     const spec = TRAFFIC_TYPES[type];
-    const o = spawnOn(k < 120 ? pool : paths);
+    const o = spawnOn(k < allocPool * 0.75 ? pool : paths, initialPos);
     o.type = type;
     o.spec = spec;
     o.m = createTrafficVehicleMesh(type, k);
     const minC = spec.minCruise ?? spec.maxSpeed * 0.72;
     o.targetSpeed = minC + Math.random() * (spec.maxSpeed - minC);
-    o.speed = o.targetSpeed * 0.5;
+    o.speed = o.targetSpeed * 0.65;
     o.headingYaw = 0;
     o.laneShift = 0;
-    o.x = 0;
-    o.z = 0;
-    o.dx = 0;
-    o.dz = 1;
+    const sa = o.p.q[o.i];
+    const sb = o.p.q[o.n];
+    o.x = sa.x + (sb.x - sa.x) * o.t;
+    o.z = sa.y + (sb.y - sa.y) * o.t;
+    o.dx = (sb.x - sa.x) / (sa.distanceTo(sb) || 1);
+    o.dz = (sb.y - sa.y) / (sa.distanceTo(sb) || 1);
+    o.m.position.set(o.x, flyoverY(o), o.z);
+    o.m.rotation.y = Math.atan2(o.dx, o.dz);
+    o.m.visible = true;
     scene.add(o.m);
     traffic.push(o);
   }

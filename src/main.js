@@ -203,8 +203,39 @@ async function init() {
       player.pool,
       signals,
       city.solid,
-      iskconBridge
+      iskconBridge,
+      player.mesh.position
     );
+
+    // Compact 1-tap quick-jump strip so users can instantly visit Garden Court & Highway Heights
+    const quickBar = document.createElement('div');
+    quickBar.id = 'vrahm-quick-props';
+    quickBar.style.cssText =
+      'position:fixed;top:max(54px,env(safe-area-inset-top,54px));right:8px;z-index:45;display:flex;flex-direction:column;gap:5px';
+    const addQuickBtn = (label, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.style.cssText =
+        'padding:6px 10px;border:1px solid rgba(201,162,77,0.7);border-radius:10px;background:rgba(16,22,28,0.88);color:#f5e6c0;font:700 11px system-ui;cursor:pointer';
+      b.onclick = fn;
+      quickBar.appendChild(b);
+    };
+    addQuickBtn('Garden Court', () => {
+      audio.unlock();
+      enterFreeDrive(false);
+      player.teleport(-157, -542);
+      camSys.snapToCar(player.mesh, player.anchors);
+      gardenCourt.openExplorer();
+    });
+    addQuickBtn('Highway Heights', () => {
+      audio.unlock();
+      enterFreeDrive(false);
+      player.teleport(-385, -603);
+      camSys.snapToCar(player.mesh, player.anchors);
+      highwayHeights.openPropertyExplorer();
+    });
+    document.body.appendChild(quickBar);
     traffic.setDensity(settingsStore.get().traffic);
     const pedestrians = createPedestrianSystem(cityScene, city.paths, city.solid);
     pedestrians.setDensity(settingsStore.get().traffic);
