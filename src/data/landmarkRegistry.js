@@ -134,7 +134,7 @@ const RAW_LANDMARKS = [
     // SG Highway primary road lies East (+X); note model depth 84m vs OSM 66m
     orientation: { up: '+Y', front: '+Z', headingDeg: 90 },
     dimensions: { width: 84, height: 70.1, depth: 84 },
-    placement: { origin: 'entrance_ground_level', verified: true, worldOverride: { x: -639, z: 1073 } },
+    placement: { origin: 'entrance_ground_level', verified: true, worldOverride: { x: -643, z: 1062 } },
     lodDistances: { lod1: 100, lod2: 300 },
     status: 'approximate',
     interactionEnabled: true,

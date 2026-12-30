@@ -35,7 +35,8 @@ const DECORATIVE_SIGNS = [
  * - Auto-rickshaw stands
  * - Decorative Gujarati street signboards
  */
-export function createAhmedabadProps(scene, paths, solid) {
+export function createAhmedabadProps(scene, paths, solid, areaClear) {
+  const onRoad = (x, z, size) => Boolean(areaClear) && !areaClear(x, z, size, size);
   const major = paths.filter((p) => p.w >= 14 && p.q.length >= 2);
   const shelterRoofMat = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.6 });
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.5, metalness: 0.6 });
@@ -67,7 +68,7 @@ export function createAhmedabadProps(scene, paths, solid) {
 
     const sx = a.x + dx * 16 + dz * (p.w / 2 + 2.2);
     const sz = a.y + dz * 16 - dx * (p.w / 2 + 2.2);
-    if (solid && solid(sx, sz)) continue;
+    if ((solid && solid(sx, sz)) || onRoad(sx, sz, 2)) continue;
 
     if (idx % 3 === 0 && busStops < 14) {
       busStops++;
@@ -173,7 +174,7 @@ export function createAhmedabadProps(scene, paths, solid) {
     const ang = Math.atan2(dx, dz);
     const sx = a.x + dx * 24 + dz * (p.w / 2 + 4.2);
     const sz = a.y + dz * 24 - dx * (p.w / 2 + 4.2);
-    if (solid && solid(sx, sz)) continue;
+    if ((solid && solid(sx, sz)) || onRoad(sx, sz, 2)) continue;
 
     const [label, awningHex] = SHOP_LABELS[shops % SHOP_LABELS.length];
     const g = new THREE.Group();
@@ -209,7 +210,7 @@ export function createAhmedabadProps(scene, paths, solid) {
     // Street vendor stall on opposite sidewalk shoulder
     const vx = a.x + dx * 20 - dz * (p.w / 2 + 1.4);
     const vz = a.y + dz * 20 + dx * (p.w / 2 + 1.4);
-    if (vendors < 12 && (!solid || !solid(vx, vz))) {
+    if (vendors < 12 && (!solid || !solid(vx, vz)) && !onRoad(vx, vz, 1.6)) {
       const vg = new THREE.Group();
       const cart = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 1.7), benchMat);
       cart.position.y = 0.55;

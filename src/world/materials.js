@@ -1,3 +1,4 @@
+import { applyFacades } from './facades.js';
 import * as THREE from 'three';
 import { createTerrainSurfaceMaps } from '../graphics/materials/TerrainDisplacement.js';
 
@@ -661,6 +662,8 @@ export function createCityMaterials() {
       updateAsphaltWetnessTex(f);
     }
   }
+
+  applyFacades(mats.buildings);
 
   return {
     ...mats,
