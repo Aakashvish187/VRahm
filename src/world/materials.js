@@ -233,84 +233,145 @@ export function createCityMaterials() {
     }
   }, 0.14, 0.14, true);
 
-  const facadeIvoryTex = makeCanvasTexture(256, (ctx, s) => {
+  let fSeed = 42;
+  const fRand = () => (fSeed = (fSeed * 16807) % 2147483647) / 2147483647;
+  const fPick = (arr) => arr[Math.floor(fRand() * arr.length)];
+
+  function drawGlassPane(ctx, x, y, w, h) {
+    const gr = ctx.createLinearGradient(x, y, x + w, y + h);
+    gr.addColorStop(0, '#2c4152');
+    gr.addColorStop(0.5, '#6f8da3');
+    gr.addColorStop(1, '#263844');
+    ctx.fillStyle = gr;
+    ctx.fillRect(x, y, w, h);
+  }
+
+  function makePairedFacade(drawFn) {
+    const litRects = [];
+    const map = makeCanvasTexture(
+      256,
+      (ctx, s) => {
+        drawFn(ctx, s, (x, y, w, h) => litRects.push([x, y, w, h]));
+      },
+      0.08,
+      0.08,
+      true
+    );
+    const glow = makeCanvasTexture(
+      512,
+      (ctx, s) => {
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, s, s);
+        for (let a = 0; a < 4; a++) {
+          for (let b = 0; b < 4; b++) {
+            for (const [lx, ly, lw, lh] of litRects) {
+              if (fRand() < 0.34) {
+                ctx.fillStyle = fPick(['#ffd9a0', '#ffe9c4', '#cfe4ff']);
+                ctx.fillRect(a * 128 + lx * 0.5, b * 128 + ly * 0.5, lw * 0.5, lh * 0.5);
+              }
+            }
+          }
+        }
+      },
+      0.02,
+      0.02,
+      true
+    );
+    return { map, glow };
+  }
+
+  const facadeIvory = makePairedFacade((ctx, s, lit) => {
     ctx.fillStyle = '#ebe3d5';
     ctx.fillRect(0, 0, s, s);
-    // Subtle plaster variation + vertical weathering streaks
-    for (let i = 0; i < 160; i++) {
-      const wx = (i * 53) % s;
-      const wy = (i * 97) % s;
+    for (let i = 0; i < 240; i++) {
       ctx.fillStyle = i % 2 === 0 ? 'rgba(130, 120, 106, 0.06)' : 'rgba(255, 250, 240, 0.07)';
-      ctx.fillRect(wx, wy, 10, 18);
+      ctx.fillRect(fRand() * s, fRand() * s, 2 + fRand() * 8, 2 + fRand() * 14);
     }
     for (let y = 14; y < s; y += 44) {
-      ctx.fillStyle = 'rgba(110, 102, 90, 0.3)';
+      ctx.fillStyle = 'rgba(110, 102, 90, 0.32)';
       ctx.fillRect(0, y + 26, s, 5);
       for (let x = 12; x < s; x += 38) {
-        ctx.fillStyle = 'rgba(28, 42, 54, 0.64)';
-        ctx.fillRect(x, y, 22, 24);
-        ctx.fillStyle = 'rgba(215, 232, 242, 0.34)';
-        ctx.fillRect(x + 3, y + 3, 7, 18);
-        // Window mullion & chhajja shadow
-        ctx.fillStyle = 'rgba(20, 24, 28, 0.25)';
-        ctx.fillRect(x - 1, y - 3, 24, 3);
+        drawGlassPane(ctx, x, y, 22, 24);
+        lit(x, y, 22, 24);
+        // Chhajja sunshade + drop shadow
+        ctx.fillStyle = '#8a8278';
+        ctx.fillRect(x - 2, y - 4, 26, 4);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+        ctx.fillRect(x - 1, y, 24, 3);
         ctx.strokeStyle = 'rgba(240, 236, 228, 0.48)';
         ctx.lineWidth = 2;
         ctx.strokeRect(x, y, 22, 24);
       }
     }
-  }, 0.08, 0.08, true);
+  });
 
-  const facadeGlassTex = makeCanvasTexture(256, (ctx, s) => {
-    ctx.fillStyle = '#68879c';
+  const facadeGlass = makePairedFacade((ctx, s, lit) => {
+    ctx.fillStyle = '#5f7e94';
     ctx.fillRect(0, 0, s, s);
     for (let y = 8; y < s; y += 36) {
-      ctx.fillStyle = 'rgba(215, 236, 248, 0.4)';
-      ctx.fillRect(0, y, s, 22);
-      ctx.fillStyle = 'rgba(25, 38, 48, 0.28)';
+      drawGlassPane(ctx, 0, y, s, 22);
+      for (let x = 4; x < s; x += 32) {
+        lit(x, y + 1, 24, 20);
+      }
+      ctx.fillStyle = 'rgba(25, 38, 48, 0.32)';
       ctx.fillRect(0, y + 22, s, 5);
     }
-    ctx.fillStyle = 'rgba(24, 36, 46, 0.46)';
+    ctx.fillStyle = 'rgba(200, 212, 220, 0.46)';
     for (let x = 0; x < s; x += 32) {
       ctx.fillRect(x, 0, 3, s);
     }
-  }, 0.08, 0.08, true);
+  });
 
-  const facadeCommercialTex = makeCanvasTexture(256, (ctx, s) => {
+  const facadeCommercial = makePairedFacade((ctx, s, lit) => {
     ctx.fillStyle = '#dfd6c5';
     ctx.fillRect(0, 0, s, s);
     for (let y = 10; y < s; y += 42) {
-      ctx.fillStyle = 'rgba(52, 62, 72, 0.24)';
+      ctx.fillStyle = 'rgba(52, 62, 72, 0.26)';
       ctx.fillRect(0, y + 28, s, 6);
-      ctx.fillStyle = 'rgba(42, 66, 84, 0.72)';
-      ctx.fillRect(6, y, s - 12, 26);
-      ctx.fillStyle = 'rgba(218, 238, 250, 0.34)';
-      ctx.fillRect(10, y + 3, s - 20, 10);
-      ctx.fillStyle = 'rgba(232, 226, 214, 0.5)';
+      drawGlassPane(ctx, 6, y, s - 12, 26);
+      for (let x = 10; x < s - 16; x += 48) {
+        lit(x, y + 2, 38, 22);
+      }
+      ctx.fillStyle = 'rgba(232, 226, 214, 0.52)';
       for (let x = 6; x < s - 6; x += 48) {
         ctx.fillRect(x, y, 4, 26);
       }
     }
-  }, 0.08, 0.08, true);
+  });
 
-  const facadeTerracottaTex = makeCanvasTexture(256, (ctx, s) => {
+  const facadeTerracotta = makePairedFacade((ctx, s, lit) => {
     ctx.fillStyle = '#e8dfd1';
     ctx.fillRect(0, 0, s, s);
     for (let y = 8; y < s; y += 44) {
-      // Warm terracotta/sandstone floor band
       ctx.fillStyle = 'rgba(176, 98, 66, 0.55)';
       ctx.fillRect(0, y + 28, s, 8);
-      // Recessed balcony/window bays
       for (let x = 10; x < s; x += 44) {
-        ctx.fillStyle = 'rgba(26, 36, 46, 0.68)';
-        ctx.fillRect(x, y, 28, 24);
-        ctx.fillStyle = 'rgba(205, 226, 238, 0.36)';
-        ctx.fillRect(x + 3, y + 3, 10, 18);
-        ctx.fillStyle = 'rgba(236, 230, 218, 0.7)';
+        drawGlassPane(ctx, x, y, 28, 24);
+        lit(x, y, 28, 24);
+        ctx.fillStyle = 'rgba(236, 230, 218, 0.72)';
         ctx.fillRect(x - 1, y + 24, 30, 4);
       }
     }
-  }, 0.08, 0.08, true);
+  });
+
+  const roofTex = makeCanvasTexture(
+    256,
+    (ctx, s) => {
+      ctx.fillStyle = '#c8c3b8';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 3200; i++) {
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.09)' : 'rgba(255,255,255,0.09)';
+        ctx.fillRect(fRand() * s, fRand() * s, 1 + fRand() * 2, 1 + fRand() * 2);
+      }
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = 'rgba(70,60,50,0.08)';
+        ctx.fillRect(fRand() * 210, fRand() * 210, 20 + fRand() * 45, 12 + fRand() * 28);
+      }
+    },
+    0.15,
+    0.15,
+    true
+  );
 
   const terrainMaps = createTerrainSurfaceMaps();
 
@@ -328,9 +389,10 @@ export function createCityMaterials() {
       normalMap: asphaltNormalTex,
       normalScale: new THREE.Vector2(0.55, 0.55),
       roughnessMap: asphaltRoughTex,
+      color: new THREE.Color(1.35, 1.2, 1.0), // neutral grey under the blue sky light
       roughness: 0.92,
-      metalness: 0.06,
-      envMapIntensity: 0.55,
+      metalness: 0.02,
+      envMapIntensity: 0.25,
     }),
     dirtRoad: new THREE.MeshStandardMaterial({
       color: 0x7e6450,
@@ -341,6 +403,7 @@ export function createCityMaterials() {
       metalness: 0.0,
     }),
     sidewalk: new THREE.MeshStandardMaterial({
+      color: 0xcfc3ad,
       map: sidewalkTex,
       normalMap: terrainMaps.stone.normalMap,
       normalScale: new THREE.Vector2(0.3, 0.3),
@@ -385,7 +448,7 @@ export function createCityMaterials() {
       metalness: 0.05,
     }),
     laneMarking: new THREE.MeshBasicMaterial({
-      color: 0xf4f1e6,
+      color: 0xc4c1b4,
       alphaMap: wornPaintAlpha,
       transparent: true,
       opacity: 0.94,
@@ -434,96 +497,96 @@ export function createCityMaterials() {
     }),
     buildings: [
       new THREE.MeshStandardMaterial({
-        map: facadeIvoryTex,
+        map: facadeIvory.map,
         normalMap: terrainMaps.stone.normalMap,
         normalScale: new THREE.Vector2(0.28, 0.28),
         roughnessMap: terrainMaps.stone.roughnessMap,
         color: 0xf3ead8,
-        emissive: 0xffd58a,
-        emissiveMap: facadeIvoryTex,
+        emissive: 0xffffff,
+        emissiveMap: facadeIvory.glow,
         emissiveIntensity: 0.0,
         roughness: 0.84,
         metalness: 0.05,
         envMapIntensity: 0.55,
       }),
       new THREE.MeshStandardMaterial({
-        map: facadeTerracottaTex,
+        map: facadeTerracotta.map,
         normalMap: terrainMaps.stone.normalMap,
         normalScale: new THREE.Vector2(0.32, 0.32),
         roughnessMap: terrainMaps.stone.roughnessMap,
         color: 0xe8b496,
-        emissive: 0xffd58a,
-        emissiveMap: facadeTerracottaTex,
+        emissive: 0xffffff,
+        emissiveMap: facadeTerracotta.glow,
         emissiveIntensity: 0.0,
         roughness: 0.84,
         metalness: 0.04,
         envMapIntensity: 0.5,
       }),
       new THREE.MeshStandardMaterial({
-        map: facadeGlassTex,
+        map: facadeGlass.map,
         color: 0x89a9bd,
-        emissive: 0x99c9e8,
-        emissiveMap: facadeGlassTex,
+        emissive: 0xffffff,
+        emissiveMap: facadeGlass.glow,
         emissiveIntensity: 0.0,
-        roughness: 0.22,
-        metalness: 0.52,
+        roughness: 0.16,
+        metalness: 0.54,
         envMapIntensity: 1.28,
       }),
       new THREE.MeshStandardMaterial({
-        map: facadeCommercialTex,
+        map: facadeCommercial.map,
         normalMap: terrainMaps.stone.normalMap,
         normalScale: new THREE.Vector2(0.25, 0.25),
         color: 0xd6d2c7,
-        emissive: 0xffd58a,
-        emissiveMap: facadeCommercialTex,
+        emissive: 0xffffff,
+        emissiveMap: facadeCommercial.glow,
         emissiveIntensity: 0.0,
         roughness: 0.72,
         metalness: 0.14,
         envMapIntensity: 0.75,
       }),
       new THREE.MeshStandardMaterial({
-        map: facadeCommercialTex,
+        map: facadeCommercial.map,
         normalMap: terrainMaps.stone.normalMap,
         normalScale: new THREE.Vector2(0.25, 0.25),
         color: 0xe3b868,
-        emissive: 0xffd58a,
-        emissiveMap: facadeCommercialTex,
+        emissive: 0xffffff,
+        emissiveMap: facadeCommercial.glow,
         emissiveIntensity: 0.0,
         roughness: 0.74,
         metalness: 0.12,
         envMapIntensity: 0.72,
       }),
       new THREE.MeshStandardMaterial({
-        map: facadeIvoryTex,
+        map: facadeIvory.map,
         normalMap: terrainMaps.stone.normalMap,
         normalScale: new THREE.Vector2(0.28, 0.28),
         roughnessMap: terrainMaps.stone.roughnessMap,
         color: 0x9ec0a4,
-        emissive: 0xffd58a,
-        emissiveMap: facadeIvoryTex,
+        emissive: 0xffffff,
+        emissiveMap: facadeIvory.glow,
         emissiveIntensity: 0.0,
         roughness: 0.85,
         metalness: 0.04,
         envMapIntensity: 0.52,
       }),
       new THREE.MeshStandardMaterial({
-        map: facadeGlassTex,
+        map: facadeGlass.map,
         color: 0x62a392,
-        emissive: 0x99e8d4,
-        emissiveMap: facadeGlassTex,
+        emissive: 0xffffff,
+        emissiveMap: facadeGlass.glow,
         emissiveIntensity: 0.0,
-        roughness: 0.2,
-        metalness: 0.52,
+        roughness: 0.16,
+        metalness: 0.54,
         envMapIntensity: 1.28,
       }),
       new THREE.MeshStandardMaterial({
-        map: facadeIvoryTex,
+        map: facadeIvory.map,
         normalMap: terrainMaps.stone.normalMap,
         normalScale: new THREE.Vector2(0.3, 0.3),
         roughnessMap: terrainMaps.stone.roughnessMap,
         color: 0xe6d3b3,
-        emissive: 0xffd58a,
-        emissiveMap: facadeIvoryTex,
+        emissive: 0xffffff,
+        emissiveMap: facadeIvory.glow,
         emissiveIntensity: 0.0,
         roughness: 0.86,
         metalness: 0.04,
@@ -551,12 +614,13 @@ export function createCityMaterials() {
       color: 0xffe6a3,
     }),
     rooftop: new THREE.MeshStandardMaterial({
-      color: 0x8f8a7e,
+      map: roofTex,
+      color: 0xc2bdb2,
       normalMap: terrainMaps.stone.normalMap,
       normalScale: new THREE.Vector2(0.35, 0.35),
       roughnessMap: terrainMaps.stone.roughnessMap,
-      roughness: 0.92,
-      metalness: 0.05,
+      roughness: 0.94,
+      metalness: 0.04,
     }),
     divider: new THREE.MeshStandardMaterial({
       color: 0xd8b43c,

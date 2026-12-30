@@ -6,6 +6,10 @@ import { createEngine } from './core/engine.js';
 import { createCameraSystem } from './core/cameraSystem.js';
 import { buildCity } from './world/cityBuilder.js';
 import { createCityExpansion } from './world/cityExpansion.js';
+import { createPlacesLayer } from './world/placesLayer.js';
+import { getCityCoverageSummary } from './world/cityCoverage.js';
+import { createFuelStations } from './features/fuelStations.js';
+import { createSimulatedRoadEvents } from './features/roadEvents.js';
 import { createAhmedabadLandmarks3D } from './world/ahmedabadLandmarks3D.js';
 import { createTrafficInfrastructure } from './world/trafficSignals.js';
 import { createPlayerCar } from './entities/playerCar.js';
@@ -16,7 +20,7 @@ import { createFlatTour } from './features/flatTour.js';
 import { createSatelliteGreens } from './features/satelliteGreens.js';
 import { createInputManager } from './input/controls.js';
 import { createDrivingHud } from './ui/drivingHud.js';
-import { localToLatLng, formatLatLng } from './geo/coords.js';
+import { localToLatLng, formatLatLng, isWithinPlayableBounds } from './geo/coords.js';
 import { createMapLibreBridge } from './geo/mapLibreBridge.js';
 import { createPhotonSearch } from './geo/photonSearch.js';
 import { createOsrmRouter } from './geo/osrmRouter.js';
@@ -149,6 +153,10 @@ async function init() {
     timeOfDay.setMode(settingsStore.get().timeOfDay || 'afternoon');
     window.__vrahmTimeOfDay = timeOfDay;
     const signals = createTrafficInfrastructure(cityScene, city.paths, city.nodes);
+    const fuelStations = createFuelStations(cityScene, data.t || []);
+    const roadEvents = createSimulatedRoadEvents(cityScene, city.paths, city.solid);
+    window.__vrahmFuel = fuelStations;
+    window.__vrahmRoadEvents = roadEvents;
     const camSys = createCameraSystem(camera);
     const motionEffects = createMotionEffects();
     const postPipeline = createPostPipeline({ renderer, scene: cityScene, camera });
@@ -233,13 +241,15 @@ async function init() {
       cityScene,
       propertyStore,
       player.pool,
-      city.solid
+      city.solid,
+      city.isOnRoad
     );
     propertyStore.loadVerifiedProjects();
 
     const flatTour = createFlatTour();
     let satelliteGreens = null;
     let cityExpansion = null;
+    let placesLayer = null;
     createSatelliteGreens(cityScene)
       .then((sg) => {
         satelliteGreens = sg;
@@ -248,11 +258,17 @@ async function init() {
     createCityExpansion(cityScene, { existingOsmMeta: osmMeta, city })
       .then((ce) => {
         cityExpansion = ce;
+        placesLayer = createPlacesLayer(
+          cityScene,
+          ce.places,
+          (x, z) => city.findBuildingAt(x, z) || ce.findBuildingAt(x, z)
+        );
         destinationRegistry?.setExpandedPlaces(ce.places);
         $('hud-stats').textContent =
           `${city.stats.buildings + ce.buildings.length} buildings • ${city.stats.roads + ce.expandedPaths.length} roads • ${ce.places.length} places`;
       })
       .catch((err) => console.warn('[CityExpansion] init error:', err));
+    window.__vrahmCoverage = () => getCityCoverageSummary({ city, cityExpansion });
     const worldSolid = (x, z) =>
       city.solid(x, z) ||
       Boolean(satelliteGreens?.hits(x, z)) ||
@@ -1525,6 +1541,7 @@ async function init() {
 
         const inp = input.getState();
         signals.update(dt, legacyViewMode === 'drive' ? player.mesh.position : orbit.target);
+        pedestrians.setTimeOfDayScale?.(tod.isNight ? 0.45 : todMode === 'evening' || todMode === 'golden_hour' ? 1.15 : 1.0);
         pedestrians.update(dt, player.mesh.position);
         traffic.update(dt, player.mesh.position, inp.horn, now, pedestrians.getVisiblePositions());
         properties.update(dt);
@@ -1549,6 +1566,14 @@ async function init() {
           avatar.syncSeat();
           const state = player.update(dt, inp, worldSolid, traffic.list);
           player.mesh.userData.lastSpeedKmh = state.speedKmh;
+          const activeFuel = fuelStations.update(state.position, state.speedKmh);
+          if (activeFuel && activeFuel.canRefuel && state.fuel < 99.5) {
+            player.refuel?.(22 * dt);
+            if (!window.__vaFuelToastAt || now - window.__vaFuelToastAt > 2500) {
+              window.__vaFuelToastAt = now;
+              showFeedback(`Refueling at ${activeFuel.name} (${Math.round(state.fuel)}%)`, 'info');
+            }
+          }
           cockpitIndicators.update({
             indicatorMode: currentIndicator || 'off',
             nowMs: now,
@@ -1657,7 +1682,26 @@ async function init() {
             rpmNorm: (state.rpm || 800) / 7000,
           });
           updateSunTarget(state.position, tod.sunDir);
-          city.updateChunks(state.position, qualityManager.getChunkRadius());
+          qualityManager.recordFrame?.(dt, (next, fps) => {
+            syncEffectsQuality();
+            showFeedback(`Quality auto-adjusted to ${next.toUpperCase()} (${fps} fps)`, 'info');
+          });
+          const chunkRad = qualityManager.getChunkRadius();
+          city.updateChunks(state.position, chunkRad);
+          cityExpansion?.updateChunks?.(state.position, chunkRad);
+          placesLayer?.update(
+            state.position.x,
+            state.position.z,
+            qualityManager.getPresetName() === 'low' ? 180 : 280
+          );
+          if (!isWithinPlayableBounds(state.position.x, state.position.z)) {
+            if (!window.__vaBoundaryWarned) {
+              window.__vaBoundaryWarned = true;
+              showFeedback('Beyond 3D OSM coverage — Map Preview remains available in Full Map.', 'info');
+            }
+          } else {
+            window.__vaBoundaryWarned = false;
+          }
 
           const ll = localToLatLng(state.position.x, state.position.z);
           $('hud-coords').textContent = formatLatLng(ll.lat, ll.lng);

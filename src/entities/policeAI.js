@@ -46,6 +46,31 @@ export function createPoliceAI(scene, pool, nodes) {
       new THREE.MeshBasicMaterial({ color: 0x2b7bff })
     );
     blueBar.position.set(-0.28, 1.6, -0.2);
+
+    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x16181b, roughness: 0.88 });
+    for (const [wx, wz] of [
+      [-0.86, 1.35],
+      [0.86, 1.35],
+      [-0.86, -1.35],
+      [0.86, -1.35],
+    ]) {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.position.set(wx, 0.32, wz);
+      g.add(w);
+    }
+
+    const hlMat = new THREE.MeshBasicMaterial({ color: 0xfff5d6 });
+    const tlMat = new THREE.MeshBasicMaterial({ color: 0xff2b2b });
+    for (const sx of [-0.62, 0.62]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.08), hlMat);
+      hl.position.set(sx, 0.62, 2.2);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.08), tlMat);
+      tl.position.set(sx, 0.62, -2.2);
+      g.add(hl, tl);
+    }
+
     g.add(body, cabin, stripe, redBar, blueBar);
     return { g, redBar, blueBar };
   }

@@ -36,7 +36,6 @@ export function createPedestrianSystem(scene, paths, solid) {
     head.position.y = 1.48;
     const torso = new THREE.Mesh(torsoGeo, shirtMats[k % shirtMats.length]);
     torso.position.y = 1.05;
-    torso.castShadow = true;
     const legL = new THREE.Mesh(legGeo, pantsMat);
     legL.position.set(0.09, 0.5, 0);
     const legR = new THREE.Mesh(legGeo, pantsMat);
@@ -60,13 +59,18 @@ export function createPedestrianSystem(scene, paths, solid) {
 
   let densityMode = 'normal';
   let visibleCount = 0;
+  let timeOfDayScale = 1.0;
 
   function setDensity(mode) {
     if (PED_COUNTS[mode]) densityMode = mode;
   }
 
+  function setTimeOfDayScale(scale) {
+    timeOfDayScale = Math.max(0.25, Math.min(1.25, Number(scale) || 1.0));
+  }
+
   function update(dt, playerPos) {
-    const activeMax = PED_COUNTS[densityMode];
+    const activeMax = Math.max(10, Math.round(PED_COUNTS[densityMode] * timeOfDayScale));
     visibleCount = 0;
 
     for (let idx = 0; idx < peds.length; idx++) {
@@ -131,6 +135,7 @@ export function createPedestrianSystem(scene, paths, solid) {
 
   return {
     setDensity,
+    setTimeOfDayScale,
     getVisibleCount: () => visibleCount,
     getVisiblePositions: () =>
       peds.filter((p) => p.m.visible).map((p) => p.m.position),

@@ -130,14 +130,32 @@ export function createPropertyStore() {
     images: p.images?.length ? p.images : [makeDemoSvg(p.name, p.accentColor)],
   }));
 
-  function assignDemoCoordinates(pool, solid) {
+  function assignDemoCoordinates(pool, solid, isOnRoad = null) {
     const far = pool.flatMap((p) => p.q).sort((a, b) => a.y - b.y);
     DEMO_SEED.forEach((seed, n) => {
       if (seed.fixedPlot) return;
       const v = far[Math.floor(((n + 0.5) * far.length) / DEMO_SEED.length)];
       let x = v.x + 35;
-      const z = v.y;
-      for (let k = 0; k < 20 && solid(x, z); k++) x += 12;
+      let z = v.y;
+      outer: for (let ring = 0; ring <= 16; ring++) {
+        const step = ring * 14;
+        for (const [ox, oz] of [
+          [step, 0],
+          [-step, 0],
+          [0, step],
+          [0, -step],
+          [step, step],
+          [-step, -step],
+        ]) {
+          const cx = v.x + 35 + ox;
+          const cz = v.y + oz;
+          if (!solid(cx, cz) && (!isOnRoad || !isOnRoad(cx, cz, 11))) {
+            x = cx;
+            z = cz;
+            break outer;
+          }
+        }
+      }
       const ll = localToLatLng(x, z);
       projects[n].x = x;
       projects[n].z = z;

@@ -121,9 +121,9 @@ export async function createCityExpansion(scene, { existingOsmMeta = null, city 
     );
 
     if (w > 3 && city?.paths && city?.nodes) {
-      // Skip western segments that already exist inside bodakdev.json bounds unless elevated
+      // Skip western segments that already exist inside bodakdev.json bounds (maxX ~901m) unless elevated
       const midX = (p0.x + p1.x) * 0.5;
-      const inBodakdevCore = midX < 2100 && y0 < 0.5 && y1 < 0.5;
+      const inBodakdevCore = midX < 920 && y0 < 0.5 && y1 < 0.5;
       if (!inBodakdevCore) {
         const q = [new THREE.Vector2(p0.x, p0.z), new THREE.Vector2(p1.x, p1.z)];
         const layer = y0 > 0.5 || y1 > 0.5 ? 1 : 0;
@@ -222,6 +222,26 @@ export async function createCityExpansion(scene, { existingOsmMeta = null, city 
       const v = new THREE.Vector3();
       const c = new THREE.Color();
 
+      // The kit's road meshes span the whole city, so they also cover roads already drawn from
+      // bodakdev.json. Drop every kit road triangle that sits on one of those carriageways.
+      const mainGrid = new Map();
+      for (const path of city?.paths || []) {
+        if (path.isExpanded) continue;
+        for (let i = 1; i < path.q.length; i++) {
+          const a = path.q[i - 1];
+          const b2 = path.q[i];
+          const h = path.w / 2 + 6;
+          insertGrid(mainGrid, Math.min(a.x, b2.x) - h, Math.min(a.y, b2.y) - h, Math.max(a.x, b2.x) + h, Math.max(a.y, b2.y) + h, [a.x, a.y, b2.x, b2.y, h]);
+        }
+      }
+      const onMainRoad = (x, z) =>
+        atGrid(mainGrid, x, z).some(([ax, az, bx, bz, h]) => {
+          const dx = bx - ax;
+          const dz = bz - az;
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+          return Math.hypot(x - ax - dx * t, z - az - dz * t) < h;
+        });
+
       root.traverse((o) => {
         if (!o.isMesh) return;
         const name = o.name || '';
@@ -244,15 +264,17 @@ export async function createCityExpansion(scene, { existingOsmMeta = null, city 
         v.applyMatrix4(o.matrixWorld);
 
         const isWater = name === 'ground__water';
-        // Skip western road/landuse meshes already covered by bodakdev.json to prevent z-fighting
-        if (!isWater && !name.startsWith('lm_') && !name.startsWith('flyover') && !name.startsWith('metro') && v.x < 2100) {
+        // Skip western road/landuse meshes already covered by bodakdev.json (maxX ~901m) to prevent z-fighting
+        if (!isWater && !name.startsWith('lm_') && !name.startsWith('flyover') && !name.startsWith('metro') && v.x < 920) {
           return;
         }
 
         const bucketType = isWater ? 'w' : o.material?.map ? 't' : 's';
-        const key = `${Math.floor(v.x / 500)}_${Math.floor(v.z / 500)}_${bucketType}`;
+        const tx = Math.floor(v.x / 500);
+        const tz = Math.floor(v.z / 500);
+        const key = `${tx}_${tz}_${bucketType}`;
         let b = buckets.get(key);
-        if (!b) buckets.set(key, (b = { p: [], c: [], u: [], i: [], type: bucketType }));
+        if (!b) buckets.set(key, (b = { tx, tz, p: [], c: [], u: [], i: [], type: bucketType }));
 
         const base = b.p.length / 3;
         for (let k = 0; k < pos.count; k++) {
@@ -261,10 +283,16 @@ export async function createCityExpansion(scene, { existingOsmMeta = null, city 
           b.c.push(col.r, col.g, col.b);
           b.u.push(uv ? uv.getX(k) : 0, uv ? uv.getY(k) : 0);
         }
-        if (idx) {
-          for (let k = 0; k < idx.count; k++) b.i.push(base + idx.getX(k));
-        } else {
-          for (let k = 0; k < pos.count; k++) b.i.push(base + k);
+        const count = idx ? idx.count : pos.count;
+        const roadMesh = name.startsWith('roads__');
+        for (let k = 0; k < count; k += 3) {
+          const tri = [0, 1, 2].map((n) => base + (idx ? idx.getX(k + n) : k + n));
+          if (roadMesh) {
+            const cx = (b.p[tri[0] * 3] + b.p[tri[1] * 3] + b.p[tri[2] * 3]) / 3;
+            const cz = (b.p[tri[0] * 3 + 2] + b.p[tri[1] * 3 + 2] + b.p[tri[2] * 3 + 2]) / 3;
+            if (onMainRoad(cx, cz)) continue;
+          }
+          b.i.push(...tri);
         }
       });
 
@@ -280,14 +308,27 @@ export async function createCityExpansion(scene, { existingOsmMeta = null, city 
           bg,
           b.type === 'w' ? waterMat : b.type === 't' ? texMat : solidMat
         );
-        mesh.castShadow = b.type !== 'w';
+        mesh.castShadow = false;
         mesh.receiveShadow = true;
+        mesh.userData.chunkCenter = { x: (b.tx + 0.5) * 500, z: (b.tz + 0.5) * 500 };
         expansionRoot.add(mesh);
       }
     },
     undefined,
     (err) => console.warn('[CityExpansion] GLB load warning:', err)
   );
+
+  function updateChunks(focusPos, maxDist = 1400) {
+    if (!focusPos) return;
+    const maxSq = (maxDist + 350) * (maxDist + 350);
+    for (const mesh of expansionRoot.children) {
+      const c = mesh.userData.chunkCenter;
+      if (!c) continue;
+      const dx = c.x - focusPos.x;
+      const dz = c.z - focusPos.z;
+      mesh.visible = dx * dx + dz * dz <= maxSq;
+    }
+  }
 
   function insidePoly(poly, x, z) {
     let r = false;
@@ -374,5 +415,6 @@ export async function createCityExpansion(scene, { existingOsmMeta = null, city 
     solid,
     getElevationAt,
     findBuildingAt,
+    updateChunks,
   };
 }

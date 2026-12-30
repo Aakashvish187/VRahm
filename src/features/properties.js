@@ -7,8 +7,8 @@ import { addBox } from '../entities/vehicles.js';
  * - Reusable 3D highlight mesh for ANY selected OSM building footprint
  * - Proximity discovery check while driving
  */
-export function createPropertyMarkers(scene, propertyStore, pool, solid) {
-  propertyStore.assignDemoCoordinates(pool, solid);
+export function createPropertyMarkers(scene, propertyStore, pool, solid, isOnRoad = null) {
+  propertyStore.assignDemoCoordinates(pool, solid, isOnRoad);
   const allProjects = propertyStore.getAll();
   const marks = [];
 

@@ -8,9 +8,12 @@ import {
 } from './trafficModels.js';
 
 export const DENSITY_PRESETS = {
-  low: 60,
-  normal: 140,
-  heavy: 240,
+  low: 45,
+  medium: 90,
+  normal: 90,
+  high: 140,
+  heavy: 160,
+  ultra: 180,
 };
 
 const TYPE_DISTRIBUTION = [
@@ -22,8 +25,10 @@ const TYPE_DISTRIBUTION = [
   'auto',
   'auto',
   'erickshaw',
+  'cargo_auto',
   'scooter',
   'motorcycle',
+  'police_bike',
   'hatchback',
   'hatchback',
   'sedan',
@@ -40,7 +45,7 @@ const TYPE_DISTRIBUTION = [
 ];
 
 const GRID_CELL = 36;
-const MAX_POOL = DENSITY_PRESETS.heavy;
+const MAX_POOL = DENSITY_PRESETS.ultra;
 
 export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, flyover) {
   const flyoverY = (o) =>
@@ -93,7 +98,7 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
   for (let k = 0; k < 20; k++) {
     const o = spawnOn(paths);
     const a = o.p.q[o.i];
-    const cx = a.x + o.p.w * 0.45;
+    const cx = a.x + o.p.w * 0.58;
     const cz = a.y + 1.5;
     if (solid && solid(cx, cz)) continue;
     const cow = createCowMesh();
@@ -200,8 +205,8 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
       const distSq = (x - playerPos.x) ** 2 + (z - playerPos.z) ** 2;
       o.distSq = distSq;
 
-      // Player-centric respawn if vehicle drifted > 750m away
-      if (distSq > 750 * 750) {
+      // Player-centric respawn if vehicle drifted > 480m away
+      if (distSq > 480 * 480) {
         const sp = spawnOn(idx < 120 ? pool : paths, playerPos);
         o.p = sp.p;
         o.i = sp.i;
@@ -219,7 +224,7 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
         if (distSq < 55 * 55) emergencyNearby = true;
       }
 
-      if (distSq < 280 * 280) {
+      if (distSq < 190 * 190) {
         const key = `${Math.floor(x / GRID_CELL)},${Math.floor(z / GRID_CELL)}`;
         if (!spatialGrid.has(key)) spatialGrid.set(key, []);
         spatialGrid.get(key).push(o);
@@ -230,7 +235,7 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
       const o = traffic[idx];
       if (!o.m.visible) continue;
 
-      if (o.distSq >= 280 * 280) {
+      if (o.distSq >= 190 * 190) {
         o.m.position.set(o.x, flyoverY(o), o.z);
         o.m.rotation.y = Math.atan2(o.dx, o.dz);
         advanceAlongGraph(o, o.targetSpeed * 0.85 * dt, o.segLen);
@@ -266,6 +271,17 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
           } else if (o.p.w < 16) {
             desiredSpeed = Math.min(desiredSpeed, 7.2);
           }
+        }
+      }
+      // Auto-rickshaw pickup/drop-off brief stop near commercial road edges
+      if (o.type === 'auto' || o.type === 'erickshaw') {
+        if (o.pickupTimer > 0) {
+          o.pickupTimer -= dt;
+          desiredSpeed = 0;
+          o.turnSignal = 'left';
+          o.laneShift = Math.min(1.1, o.laneShift + 1.2 * dt);
+        } else if (o.p.w >= 11 && o.p.w <= 16 && o.t > 0.35 && o.t < 0.65 && o.speed < 6.5 && Math.random() < dt * 0.025) {
+          o.pickupTimer = 2.8 + Math.random() * 1.8;
         }
       }
       updateTurnIndicators(o.m, o.turnSignal, blink);
@@ -382,8 +398,17 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         const turnRate = o.spec.turnRate || 7.5;
-        o.yaw = (o.yaw || 0) + diff * Math.min(1, turnRate * dt);
+        o.yaw = (o.yaw || 0) + diff * (1 - Math.exp(-turnRate * dt));
         o.m.rotation.y = o.yaw;
+        if (o.m.userData?.frontWheelPivot) {
+          o.m.userData.frontWheelPivot.rotation.y = Math.max(-0.48, Math.min(0.48, diff * 1.25));
+        }
+        if (o.type === 'motorcycle' || o.type === 'scooter' || o.type === 'police_bike') {
+          const speedRatio = Math.min(1, o.speed / 10);
+          const targetLean = Math.max(-0.26, Math.min(0.26, -diff * 0.55 * speedRatio));
+          o.lean = (o.lean || 0) + (targetLean - (o.lean || 0)) * (1 - Math.exp(-8 * dt));
+          o.m.rotation.z = o.lean;
+        }
         const wheels = o.m.userData?.wheels;
         if (wheels?.length && o.speed > 0.05) {
           const spinDelta = (o.speed * dt) / (o.m.userData.wheelRadius || 0.32);

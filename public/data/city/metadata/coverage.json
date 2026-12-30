@@ -1,0 +1,67 @@
+{
+  "version": "2026.12.30",
+  "attribution": "© OpenStreetMap contributors (ODbL)",
+  "origin": {
+    "lat": 23.036497,
+    "lng": 72.512598,
+    "alt": 53
+  },
+  "datasets": {
+    "bodakdev_core": {
+      "file": "/data/bodakdev.json",
+      "metaFile": "/data/bodakdev_osm_meta.json",
+      "buildings": 3316,
+      "roads": 701,
+      "greenery": 25,
+      "water": 5,
+      "pois": 85,
+      "localBounds": { "minX": -908, "maxX": 901, "minZ": -1632, "maxZ": 1641 }
+    },
+    "ahmedabad_east_expansion": {
+      "file": "/models/map/vrahm_map.json",
+      "glbFile": "/models/map/vrahm_map.glb",
+      "buildings": 2999,
+      "roads": 4289,
+      "places": 219,
+      "localBounds": { "minX": 59, "maxX": 4061, "minZ": -1494, "maxZ": 1227 }
+    }
+  },
+  "zones": [
+    {
+      "id": "zone1_west",
+      "name": "Zone 1 — West Ahmedabad",
+      "coverage": "ACTIVE_3D",
+      "localities": ["Bodakdev", "Thaltej", "SG Highway", "ISKCON Cross Roads", "Satellite", "Vastrapur", "Judges Bungalow Road", "Drive-In Road"]
+    },
+    {
+      "id": "zone2_southwest",
+      "name": "Zone 2 — South-West Ahmedabad",
+      "coverage": "MAP_PREVIEW_ONLY",
+      "localities": ["Prahlad Nagar", "Makarba", "Jodhpur", "Ambli", "Bopal", "South Bopal", "Shilaj", "Shela"]
+    },
+    {
+      "id": "zone3_central",
+      "name": "Zone 3 — Central Ahmedabad",
+      "coverage": "PARTIAL_3D_WEST_AND_MAP",
+      "localities": ["Navrangpura", "CG Road", "University Area", "Paldi", "Ambawadi", "Ellis Bridge", "Ashram Road", "Stadium Road"]
+    },
+    {
+      "id": "zone4_north",
+      "name": "Zone 4 — North Ahmedabad",
+      "coverage": "MAP_PREVIEW_ONLY",
+      "localities": ["Chandkheda", "Motera", "Sabarmati", "Ranip", "Gota", "Vaishnodevi Circle", "Zundal"]
+    },
+    {
+      "id": "zone5_east",
+      "name": "Zone 5 — East Ahmedabad",
+      "coverage": "MAP_PREVIEW_ONLY",
+      "localities": ["Maninagar", "Vastral", "Naroda", "Nikol", "Bapunagar", "Odhav", "Amraiwadi"]
+    },
+    {
+      "id": "zone6_old_city",
+      "name": "Zone 6 — Old Ahmedabad",
+      "coverage": "MAP_PREVIEW_ONLY",
+      "localities": ["Lal Darwaja", "Kalupur", "Shahibaug", "Raipur", "Jamalpur", "Teen Darwaza", "Manek Chowk"]
+    }
+  ]
+}

@@ -136,6 +136,43 @@ export function buildCity(scene, data, osmMeta = null) {
   const reflectorCandidates = [];
   const barrierCandidates = [];
 
+  // Spatial index of every carriageway, so footpaths/curbs are never laid on top of another road
+  const roadGrid = new Map();
+  data.r.forEach(([w, flat], rIdx) => {
+    const a = toVec2List(flat);
+    for (let i = 1; i < a.length; i++) {
+      const s = { rIdx, w, ax: a[i - 1].x, ay: a[i - 1].y, bx: a[i].x, by: a[i].y };
+      for (let gx = Math.floor((Math.min(s.ax, s.bx) - w) / 40); gx <= Math.floor((Math.max(s.ax, s.bx) + w) / 40); gx++)
+        for (let gy = Math.floor((Math.min(s.ay, s.by) - w) / 40); gy <= Math.floor((Math.max(s.ay, s.by) + w) / 40); gy++) {
+          const k = `${gx},${gy}`;
+          if (!roadGrid.has(k)) roadGrid.set(k, []);
+          roadGrid.get(k).push(s);
+        }
+    }
+  });
+  function onOtherRoad(x, y, rIdx, pad) {
+    for (const s of roadGrid.get(`${Math.floor(x / 40)},${Math.floor(y / 40)}`) || []) {
+      if (s.rIdx === rIdx || s.w <= 3) continue;
+      const dx = s.bx - s.ax, dy = s.by - s.ay;
+      const t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (y - s.ay) * dy) / (dx * dx + dy * dy || 1)));
+      if (Math.hypot(x - s.ax - dx * t, y - s.ay - dy * t) < s.w / 2 + pad) return true;
+    }
+    return false;
+  }
+
+  function isOnRoad(x, z, pad = 0) {
+    return onOtherRoad(x, -z, -1, pad);
+  }
+
+  function isBuildingOnCarriageway(pts, cx, cz) {
+    if (onOtherRoad(cx, -cz, -1, -0.5)) return true;
+    let deepHits = 0;
+    for (const pt of pts) {
+      if (onOtherRoad(pt.x, pt.y, -1, -1.2)) deepHits++;
+    }
+    return deepHits >= 2 && deepHits >= Math.ceil(pts.length * 0.5);
+  }
+
   data.r.forEach(([w, flat], rIdx) => {
     const rm = rMeta[rIdx] || null;
     const a = toVec2List(flat);
@@ -187,31 +224,36 @@ export function buildCity(scene, data, osmMeta = null) {
         const nx = -dy / segLen;
         const ny = dx / segLen;
 
-        for (const side of [-1, 1]) {
-          const swGeo = new THREE.BoxGeometry(segLen + w * 0.25, swWidth, 0.16);
-          swGeo.rotateZ(angle);
-          swGeo.translate(
-            midX + nx * swOffset * side,
-            midY + ny * swOffset * side,
-            0.06
-          );
-          pushToChunk(swGeo, 'sidewalk', 0, midX, -midY);
+        // One-way carriageways (India drives on the left): footpath on the outer, left side only
+        const oneway = rm?.oneway === 'yes';
+        const pieces = Math.max(1, Math.ceil(segLen / 12));
+        const pLen = segLen / pieces;
+        for (const side of oneway ? [1] : [-1, 1]) {
+          for (let k = 0; k < pieces; k++) {
+            const t = (k + 0.5) / pieces;
+            const bx = p0.x + dx * t;
+            const by = p0.y + dy * t;
+            const sx = bx + nx * swOffset * side;
+            const sy = by + ny * swOffset * side;
+            if (onOtherRoad(sx, sy, rIdx, swWidth / 2)) continue;
+            const swGeo = new THREE.BoxGeometry(pLen + 0.3, swWidth, 0.16);
+            swGeo.rotateZ(angle);
+            swGeo.translate(sx, sy, 0.06);
+            pushToChunk(swGeo, 'sidewalk', 0, sx, -sy);
 
-          // Black/white striped Indian roadside curb
-          const curbGeo = new THREE.BoxGeometry(segLen + w * 0.25, 0.26, 0.18);
-          const curbUv = curbGeo.attributes.uv;
-          for (let u = 0; u < curbUv.count; u++) {
-            curbUv.setX(u, curbUv.getX(u) * Math.max(1, Math.round(segLen / 2.5)));
+            // Black/white striped Indian roadside curb
+            const curbGeo = new THREE.BoxGeometry(pLen + 0.1, 0.26, 0.18);
+            const curbUv = curbGeo.attributes.uv;
+            for (let u = 0; u < curbUv.count; u++) {
+              curbUv.setX(u, curbUv.getX(u) * Math.max(1, Math.round(pLen / 2.5)));
+            }
+            curbGeo.rotateZ(angle);
+            curbGeo.translate(bx + nx * (w / 2 + 0.13) * side, by + ny * (w / 2 + 0.13) * side, 0.08);
+            pushToChunk(curbGeo, 'curb', 0, bx, -by);
           }
-          curbGeo.rotateZ(angle);
-          curbGeo.translate(
-            midX + nx * (w / 2 + 0.13) * side,
-            midY + ny * (w / 2 + 0.13) * side,
-            0.08
-          );
-          pushToChunk(curbGeo, 'curb', 0, midX, -midY);
-
-          // Solid white lane boundary inset 0.55m from curb
+        }
+        // Solid white lane boundary inset 0.55m from both edges
+        for (const side of [-1, 1]) {
           const edgeGeo = new THREE.PlaneGeometry(Math.max(1, segLen - 2), 0.16);
           edgeGeo.rotateZ(angle);
           edgeGeo.translate(
@@ -223,7 +265,7 @@ export function buildCity(scene, data, osmMeta = null) {
         }
 
         // Raised road divider + cat's-eye reflectors on wide arterial roads >= 16m
-        if (w >= 16 && segLen >= 18 && !rm?.bridge) {
+        if (w >= 16 && segLen >= 18 && !rm?.bridge && !oneway) {
           const divLen = Math.max(4, segLen - 8);
           const divGeo = new THREE.BoxGeometry(divLen, 0.36, 0.24);
           divGeo.rotateZ(angle);
@@ -388,6 +430,7 @@ export function buildCity(scene, data, osmMeta = null) {
   const suppressedIndices = getSuppressedOsmIndices();
   const grid = {};
   const buildingsById = new Map();
+  let suppressedRoadBuildings = 0;
   data.b.forEach(([h, flat], idx) => {
     const a = toVec2List(flat);
     if (a.length < 3) return;
@@ -406,6 +449,8 @@ export function buildCity(scene, data, osmMeta = null) {
       suppressedIndices.has(idx) ||
       (bm?.osmId && suppressedIds.has(bm.osmId)) ||
       Math.hypot(cx + 594, cz - 1041) < 48;
+    const overlapsRoad = isBuildingOnCarriageway(a, cx, cz);
+    if (overlapsRoad) suppressedRoadBuildings++;
 
     const shape = new THREE.Shape(a);
     const geo = new THREE.ExtrudeGeometry(shape, {
@@ -416,7 +461,7 @@ export function buildCity(scene, data, osmMeta = null) {
     if (h > 18 || bm?.office) styleIdx = idx % 2 === 0 ? 2 : 6; // Blue or Green glass office tower
     else if (bm?.shop || bm?.amenity) styleIdx = 4; // Ochre retail/commercial
     else if (h <= 7.5) styleIdx = idx % 3 === 0 ? 5 : idx % 3 === 1 ? 1 : 7; // Sage, Terracotta, or Sandstone
-    if (!isSuppressedLandmark) {
+    if (!isSuppressedLandmark && !overlapsRoad) {
       const isInst = bm?.school || bm?.university || bm?.college || bm?.hospital;
       pushToChunk(geo, isInst ? 'brick' : `building_${styleIdx}`, 0, a[0].x, -a[0].y);
       appendBuildingArchitecture({
@@ -477,10 +522,10 @@ export function buildCity(scene, data, osmMeta = null) {
     building_5: { mat: mats.buildings[5], cast: true, receive: true },
     building_6: { mat: mats.buildings[6], cast: true, receive: true },
     building_7: { mat: mats.buildings[7], cast: true, receive: true },
-    rooftop: { mat: mats.rooftop, cast: true, receive: true },
+    rooftop: { mat: mats.rooftop, cast: false, receive: true },
     divider: { mat: mats.divider, cast: false, receive: true },
-    waterTank: { mat: mats.waterTank, cast: true, receive: true },
-    podium: { mat: mats.podium, cast: true, receive: true },
+    waterTank: { mat: mats.waterTank, cast: false, receive: true },
+    podium: { mat: mats.podium, cast: false, receive: true },
     brick: { mat: mats.brick, cast: true, receive: true },
     aluminum: { mat: mats.aluminum, cast: false, receive: true },
     wood: { mat: mats.wood, cast: false, receive: true },
@@ -578,16 +623,16 @@ export function buildCity(scene, data, osmMeta = null) {
     if (shadeTrees.length > 0) {
       const trunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 2.5, 7);
       trunkGeo.translate(0, 1.25, 0);
-      const lobeA = new THREE.IcosahedronGeometry(1.42, 1);
+      const lobeA = new THREE.IcosahedronGeometry(1.42, 0);
       lobeA.scale(1.1, 0.82, 1.1);
       lobeA.translate(0, 3.25, 0);
-      const lobeB = new THREE.IcosahedronGeometry(1.05, 1);
+      const lobeB = new THREE.IcosahedronGeometry(1.05, 0);
       lobeB.translate(0.55, 3.85, 0.35);
       const canopyGeo = mergeGeometries([lobeA.toNonIndexed(), lobeB.toNonIndexed()], false);
       const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, shadeTrees.length);
       const canopies = new THREE.InstancedMesh(canopyGeo, mats.treeCanopy, shadeTrees.length);
-      canopies.castShadow = true;
-      canopies.receiveShadow = true;
+      canopies.castShadow = false;
+      canopies.receiveShadow = false;
       const shadeColors = [0x3b6e3c, 0x467c44, 0x346236, 0x4d8242];
       shadeTrees.forEach((t, i) => {
         dummy.position.set(t.x, 0, t.z);
@@ -614,7 +659,7 @@ export function buildCity(scene, data, osmMeta = null) {
       const canopyGeo = mergeGeometries([tier1.toNonIndexed(), tier2.toNonIndexed()], false);
       const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, palmTrees.length);
       const canopies = new THREE.InstancedMesh(canopyGeo, mats.treeCanopy, palmTrees.length);
-      canopies.castShadow = true;
+      canopies.castShadow = false;
       const palmColors = [0x2e5e38, 0x376b40, 0x2a5432];
       palmTrees.forEach((t, i) => {
         dummy.position.set(t.x, 0, t.z);
@@ -634,12 +679,12 @@ export function buildCity(scene, data, osmMeta = null) {
     if (flowerTrees.length > 0) {
       const trunkGeo = new THREE.CylinderGeometry(0.15, 0.24, 2.3, 7);
       trunkGeo.translate(0, 1.15, 0);
-      const crownGeo = new THREE.IcosahedronGeometry(1.55, 1);
+      const crownGeo = new THREE.IcosahedronGeometry(1.55, 0);
       crownGeo.scale(1.25, 0.62, 1.25);
       crownGeo.translate(0, 3.05, 0);
       const trunks = new THREE.InstancedMesh(trunkGeo, mats.treeTrunk, flowerTrees.length);
       const canopies = new THREE.InstancedMesh(crownGeo, mats.treeCanopy, flowerTrees.length);
-      canopies.castShadow = true;
+      canopies.castShadow = false;
       const flowerColors = [0xb84a2c, 0xc95f32, 0x5c803b, 0xd47438];
       flowerTrees.forEach((t, i) => {
         dummy.position.set(t.x, 0, t.z);
@@ -655,7 +700,7 @@ export function buildCity(scene, data, osmMeta = null) {
       scene.add(trunks, canopies);
     }
 
-    const shrubGeo = new THREE.IcosahedronGeometry(0.55, 1);
+    const shrubGeo = new THREE.IcosahedronGeometry(0.55, 0);
     shrubGeo.scale(1.15, 0.78, 1.15);
     shrubGeo.translate(0, 0.34, 0);
     const shrubCount = Math.min(450, validTrees.length);
@@ -821,6 +866,7 @@ export function buildCity(scene, data, osmMeta = null) {
     paths,
     nodes,
     solid,
+    isOnRoad,
     findBuildingAt,
     findNearbyPois,
     buildingMeshes,
@@ -828,6 +874,7 @@ export function buildCity(scene, data, osmMeta = null) {
     updateChunks,
     stats: {
       buildings: data.b.length,
+      suppressedRoadBuildings,
       roads: data.r.length,
       chunks: chunks.size,
       trees: validTrees.length,

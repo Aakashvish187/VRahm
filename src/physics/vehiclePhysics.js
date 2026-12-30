@@ -618,6 +618,11 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     state.y = y;
   }
 
+  function refuel(amount = 100) {
+    state.fuel = Math.max(0, Math.min(100, state.fuel + amount));
+    return state.fuel;
+  }
+
   function getDebugState() {
     return {
       vx: Number(state.vx.toFixed(3)),
@@ -653,6 +658,7 @@ export function createVehiclePhysics(profileId, startPos, startAngle, paths) {
     shiftUp,
     shiftDown,
     setElevation,
+    refuel,
     getDebugState,
   };
 }

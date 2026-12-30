@@ -160,6 +160,14 @@ export const TRAFFIC_TYPES = {
     length: 2.65, width: 1.36, maxSpeed: 8.2, accel: 3.0, decel: 7.5, turnRate: 8.2,
     canOvertake: false, laneBias: 0.35, colors: [0x1d6fa5, 0x2a8f7b],
   },
+  cargo_auto: {
+    length: 2.95, width: 1.42, maxSpeed: 8.5, accel: 2.8, decel: 7.2, turnRate: 7.8,
+    canOvertake: false, laneBias: 0.34, colors: [0x246a35, 0x1d5b9b, 0x7a5638],
+  },
+  police_bike: {
+    length: 2.0, width: 0.72, maxSpeed: 15.5, accel: 6.2, decel: 10.5, turnRate: 11.2,
+    canOvertake: true, laneBias: 0.32, isEmergency: true, colors: [0xf4f6f8],
+  },
   bus: {
     length: 9.2, width: 2.45, maxSpeed: 9.5, accel: 2.2, decel: 6.0, turnRate: 4.8,
     canOvertake: false, laneBias: 0.24, colors: [0xc0392b, 0x1d5b9b],
@@ -221,18 +229,34 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
       g.add(rBar, bBar);
       g.userData.emergencyBars = [rBar, bBar];
     }
-  } else if (type === 'motorcycle' || type === 'scooter') {
+  } else if (type === 'motorcycle' || type === 'scooter' || type === 'police_bike') {
     const scoot = type === 'scooter';
+    const isPolBike = type === 'police_bike';
     const r = scoot ? 0.24 : 0.31;
-    addTyre(g, r, 0, r, 0.64);
+    const fPivot = new THREE.Group();
+    fPivot.position.set(0, r, 0.64);
+    addTyre(fPivot, r, 0, 0, 0);
+    g.add(fPivot);
+    g.userData.frontWheelPivot = fPivot;
+    g.userData.wheels = g.userData.wheels || [];
+    if (fPivot.userData?.wheels?.length) g.userData.wheels.push(...fPivot.userData.wheels);
     addTyre(g, r, 0, r, -0.64);
     addBox(g, scoot ? 0.38 : 0.24, scoot ? 0.34 : 0.26, 0.85, color, 0, 0.55, -0.18); // body
     addBox(g, 0.26, 0.09, 0.66, 0x111214, 0, 0.78, -0.28); // seat
     addBox(g, scoot ? 0.4 : 0.22, scoot ? 0.62 : 0.3, 0.16, color, 0, scoot ? 0.66 : 0.76, 0.4);
     addBox(g, 0.07, 0.62, 0.07, 0x9aa0a6, 0, 0.62, 0.55).rotation.x = -0.35; // fork
     addBox(g, 0.66, 0.05, 0.05, 0x25282c, 0, 1.0, 0.43); // handlebar
-    const shirts = [0x2a4d7a, 0xc0392b, 0x2f7d55, 0xe0a030, 0xf1f1ee];
-    const riders = variantIdx % 3 === 0 ? [-0.1, -0.48] : [-0.2]; // some carry a pillion
+    if (isPolBike) {
+      addBox(g, 0.32, 0.14, 0.86, 0x184899, 0, 0.57, -0.18);
+      const rBar = new THREE.Mesh(getBoxGeo(0.14, 0.14, 0.14), emergencyRedMat);
+      rBar.position.set(0.14, 1.15, -0.72);
+      const bBar = new THREE.Mesh(getBoxGeo(0.14, 0.14, 0.14), emergencyBlueMat);
+      bBar.position.set(-0.14, 1.15, -0.72);
+      g.add(rBar, bBar);
+      g.userData.emergencyBars = [rBar, bBar];
+    }
+    const shirts = isPolBike ? [0xb9a47a] : [0x2a4d7a, 0xc0392b, 0x2f7d55, 0xe0a030, 0xf1f1ee];
+    const riders = !isPolBike && variantIdx % 3 === 0 ? [-0.1, -0.48] : [-0.2]; // some carry a pillion
     riders.forEach((z, i) => {
       const shirt = shirts[(variantIdx + i * 2) % shirts.length];
       addBox(g, 0.4, 0.56, 0.26, shirt, 0, 1.14, z).rotation.x = 0.16;
@@ -241,16 +265,25 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
         addBox(g, 0.12, 0.44, 0.13, 0x2b3240, sx, 0.6, z + 0.4); // shin
         addBox(g, 0.09, 0.09, 0.5, shirt, sx * 1.7, 1.17, z + 0.24); // arm
       }
-      addHelmet(g, i ? 0xeeeeee : 0x1c1e22, 0, 1.6, z + 0.06);
+      addHelmet(g, isPolBike ? 0xf4f6f8 : i ? 0xeeeeee : 0x1c1e22, 0, 1.6, z + 0.06);
     });
     addLights(g, 0, 0.74, -0.74, 0.72);
-  } else if (type === 'auto' || type === 'erickshaw') {
+  } else if (type === 'auto' || type === 'erickshaw' || type === 'cargo_auto') {
     const isElectric = type === 'erickshaw';
+    const isCargo = type === 'cargo_auto';
     addBox(g, 1.32, 0.5, 1.5, color, 0, 0.6, -0.45);
     addBox(g, 0.62, 0.5, 0.75, color, 0, 0.62, 0.7);
-    addBox(g, 1.36, 0.12, 2.2, isElectric ? 0xf2f4f7 : 0xf2c21a, 0, 1.82, -0.1);
-    addBox(g, 1.34, 0.8, 0.12, isElectric ? 0xf2f4f7 : 0xf2c21a, 0, 1.36, -1.16);
-    addBox(g, 0.7, 0.2, 0.04, 0x1c2529, 0, 1.5, -1.23);
+    if (isCargo) {
+      addBox(g, 1.36, 0.12, 1.1, 0xf2c21a, 0, 1.82, 0.45);
+      addBox(g, 1.38, 0.45, 1.65, 0x5c6670, 0, 0.92, -0.68); // cargo bed
+      addBox(g, 0.62, 0.46, 0.62, 0x8d6e4c, -0.25, 1.35, -0.58); // crate
+      addBox(g, 0.56, 0.38, 0.56, 0xc29b61, 0.28, 1.31, -0.78); // box
+    } else {
+      addBox(g, 1.36, 0.12, 2.2, isElectric ? 0xf2f4f7 : 0xf2c21a, 0, 1.82, -0.1);
+      addBox(g, 1.34, 0.8, 0.12, isElectric ? 0xf2f4f7 : 0xf2c21a, 0, 1.36, -1.16);
+      addBox(g, 0.7, 0.2, 0.04, 0x1c2529, 0, 1.5, -1.23);
+      addBox(g, 1.16, 0.18, 0.5, 0x2a1d16, 0, 0.92, -0.7); // passenger seat
+    }
     for (const sx of [-0.63, 0.63]) {
       addBox(g, 0.06, 0.95, 0.06, 0x1b1e22, sx * 0.62, 1.32, 0.92);
       addBox(g, 0.06, 0.95, 0.06, 0x1b1e22, sx, 1.32, 0.1);
@@ -258,8 +291,13 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
     addBox(g, 0.8, 0.5, 0.03, 0x8fb4c9, 0, 1.4, 0.94);
     addBox(g, 0.42, 0.55, 0.26, 0xb9a47a, 0, 1.12, 0.3);
     addHelmet(g, 0x6b4a35, 0, 1.54, 0.32);
-    addBox(g, 1.16, 0.18, 0.5, 0x2a1d16, 0, 0.92, -0.7); // passenger seat
-    addTyre(g, 0.24, 0, 0.24, 0.98);
+    const fPivot = new THREE.Group();
+    fPivot.position.set(0, 0.24, 0.98);
+    addTyre(fPivot, 0.24, 0, 0, 0);
+    g.add(fPivot);
+    g.userData.frontWheelPivot = fPivot;
+    g.userData.wheels = g.userData.wheels || [];
+    if (fPivot.userData?.wheels?.length) g.userData.wheels.push(...fPivot.userData.wheels);
     addTyre(g, 0.24, -0.66, 0.24, -0.8);
     addTyre(g, 0.24, 0.66, 0.24, -0.8);
     addLights(g, 0.2, 1.09, -1.23, 0.68);

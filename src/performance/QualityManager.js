@@ -57,8 +57,13 @@ const PRESETS = {
 
 export function createQualityManager({ renderer, sunLight, environmentLighting = null }) {
   let current = PRESETS.medium;
+  let manualLock = false;
+  let accumTime = 0;
+  let accumFrames = 0;
+  let autoStepDowns = 0;
 
-  function apply(presetName) {
+  function apply(presetName, isManual = false) {
+    if (isManual) manualLock = true;
     const cfg = PRESETS[presetName] || PRESETS.medium;
     current = cfg;
     if (renderer) {
@@ -89,8 +94,30 @@ export function createQualityManager({ renderer, sunLight, environmentLighting =
     return 'high';
   }
 
+  function recordFrame(dt, onAutoDowngrade = null) {
+    if (manualLock || autoStepDowns >= 2 || current.name === 'low' || current.name === 'mobile') return;
+    accumTime += dt;
+    accumFrames++;
+    if (accumTime >= 3.5) {
+      const fps = accumFrames / accumTime;
+      accumTime = 0;
+      accumFrames = 0;
+      if (fps < 22) {
+        const order = ['ultra', 'high', 'medium', 'low'];
+        const idx = order.indexOf(current.name);
+        if (idx >= 0 && idx < order.length - 1) {
+          autoStepDowns++;
+          const next = order[idx + 1];
+          apply(next, false);
+          onAutoDowngrade?.(next, Math.round(fps));
+        }
+      }
+    }
+  }
+
   return {
     apply,
+    recordFrame,
     detectRecommended,
     getChunkRadius: () => current.chunkRadius,
     getEnvMapMode: () => current.envMapMode,

@@ -197,8 +197,8 @@ export function createPostPipeline({ renderer, scene, camera }) {
   }
 
   function render(targetScene = scene, targetCamera = camera) {
-    // Bypass EffectComposer completely on low/mobile quality, AO-disabled, or alternate scenes (e.g. flatTour)
-    if (!aoEnabled || qualityMode === 'low' || qualityMode === 'mobile' || targetScene !== scene) {
+    // Bypass EffectComposer completely on low/mobile/medium quality (60fps default), AO-disabled, or alternate scenes
+    if (!aoEnabled || qualityMode === 'low' || qualityMode === 'mobile' || qualityMode === 'medium' || targetScene !== scene) {
       renderer.render(targetScene, targetCamera);
       return;
     }

@@ -14,8 +14,8 @@ const PRESETS = {
     sunAzimuth: 0.95,
     hemiSky: 0xeef6ff,
     hemiGround: 0x6f7568,
-    hemiIntensity: 0.82,
-    envIntensity: 0.82,
+    hemiIntensity: 0.46,
+    envIntensity: 0.52,
     exposure: 0.98,
     nightFactor: 0.0,
     starIntensity: 0.0,
@@ -26,15 +26,15 @@ const PRESETS = {
     fog: 0xcbe0ee,
     fogNear: 460,
     fogFar: 2600,
-    sunColor: 0xfff4df,
+    sunColor: 0xffe9c2,
     sunGlow: 0xfff7e6,
-    sunIntensity: 1.32,
-    sunElevation: 0.86,
+    sunIntensity: 1.9,
+    sunElevation: 0.6,
     sunAzimuth: 0.58,
     hemiSky: 0xf4f8fc,
     hemiGround: 0x72756a,
-    hemiIntensity: 0.86,
-    envIntensity: 0.88,
+    hemiIntensity: 0.42,
+    envIntensity: 0.48,
     exposure: 0.97,
     nightFactor: 0.0,
     starIntensity: 0.0,
@@ -52,8 +52,8 @@ const PRESETS = {
     sunAzimuth: -0.75,
     hemiSky: 0xffd2ab,
     hemiGround: 0x5c4a3e,
-    hemiIntensity: 0.72,
-    envIntensity: 0.78,
+    hemiIntensity: 0.40,
+    envIntensity: 0.46,
     exposure: 1.04,
     nightFactor: 0.12,
     starIntensity: 0.0,
@@ -182,12 +182,26 @@ export function createTimeOfDayManager({
           return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
         }
 
+        float vnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          float a = hash(vec3(i, 1.0)), b = hash(vec3(i + vec2(1.0, 0.0), 1.0));
+          float c = hash(vec3(i + vec2(0.0, 1.0), 1.0)), e = hash(vec3(i + vec2(1.0, 1.0), 1.0));
+          return mix(mix(a, b, f.x), mix(c, e, f.x), f.y);
+        }
+
         void main() {
           vec3 d = normalize(vDir);
           float h = clamp(d.y, 0.0, 1.0);
           // Smooth Rayleigh-like zenith transition + warm Ahmedabad horizon band
           float zenithMix = pow(h, 0.48);
           vec3 col = mix(bottomColor, topColor, zenithMix);
+
+          // Soft drifting-style clouds, fading into the horizon haze
+          vec2 cp = d.xz / max(d.y + 0.08, 0.12) * 1.6;
+          float cl = vnoise(cp) * 0.55 + vnoise(cp * 2.3) * 0.28 + vnoise(cp * 5.1) * 0.17;
+          float cover = smoothstep(0.52, 0.82, cl) * smoothstep(0.015, 0.2, d.y);
+          col = mix(col, min(bottomColor * 1.18, vec3(1.0)), cover * 0.75 * (1.0 - nightFactor * 0.85));
 
           // Mie scattering halo + sun/moon disc
           float sunDot = max(dot(d, normalize(sunDir)), 0.0);
