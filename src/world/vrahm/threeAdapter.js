@@ -10,7 +10,7 @@ const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.
 function canvasTex(THREE, data, srgb) {
   const c = document.createElement('canvas'); c.width = c.height = SIZE;
   c.getContext('2d').putImageData(data, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 function makeMaterials(THREE) {

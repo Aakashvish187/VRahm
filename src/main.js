@@ -113,45 +113,55 @@ async function init() {
     const { renderer, camera, cityScene, sunLight, updateSunTarget } = createEngine();
     const qualityManager = createQualityManager({ renderer, sunLight });
     qualityManager.apply(settingsStore.get().graphics || qualityManager.detectRecommended());
-    // Load new Ahmedabad city package (16,500 buildings, real roads, flyovers & 6 landmark GLBs)
-    loadingBar.style.width = '40%';
-    loadingStatus.textContent = 'Loading Ahmedabad city package...';
+    // Full 16.5k-building vrahm-city-package is ~89M total verts (17s build, 500MB+ VRAM)
+    // and crashes iOS Safari/mobile tabs. Use the fast optimized city on phones; full package on desktop.
+    const isMobDevice =
+      typeof window !== 'undefined' &&
+      (Math.min(window.innerWidth, window.innerHeight) < 600 ||
+        /iPhone|iPad|iPod|Android/i.test(navigator.userAgent || ''));
     const vrahmKeys = ['pois', 'green', 'roads', 'buildings', 'kit_places', 'kit_roads', 'kit_buildings', 'osm'];
     const vrahmData = {};
     let vrahmCity = null;
     let useNewCity = false;
-    try {
-      const results = await Promise.all(
-        vrahmKeys.map((k) => fetch(`/data/vrahm/${k}.json`).then((r) => {
-          if (!r.ok) throw new Error(`${k}.json HTTP ${r.status}`);
-          return r.json();
-        }))
-      );
-      vrahmKeys.forEach((k, i) => { vrahmData[k] = results[i]; });
-      useNewCity = true;
-    } catch (err) {
-      console.warn('[vrahm-city] package fetch failed, falling back to legacy world:', err);
+    if (!isMobDevice) {
+      loadingBar.style.width = '40%';
+      loadingStatus.textContent = 'Loading Ahmedabad city package...';
+      try {
+        const results = await Promise.all(
+          vrahmKeys.map((k) => fetch(`/data/vrahm/${k}.json`).then((r) => {
+            if (!r.ok) throw new Error(`${k}.json HTTP ${r.status}`);
+            return r.json();
+          }))
+        );
+        vrahmKeys.forEach((k, i) => { vrahmData[k] = results[i]; });
+        useNewCity = true;
+      } catch (err) {
+        console.warn('[vrahm-city] package fetch failed, falling back to optimized world:', err);
+      }
     }
 
-    const city = buildCity(cityScene, data, osmMeta, { skipMeshes: useNewCity });
+    let city = buildCity(cityScene, data, osmMeta, { skipMeshes: useNewCity });
     if (useNewCity) {
-      const vrahmLoader = new GLTFLoader();
-      const isMob = Math.min(window.innerWidth, window.innerHeight) < 600;
-      vrahmCity = await createVrahmCity(THREE, vrahmData, {
-        loadGLB: (u) => vrahmLoader.loadAsync(u),
-        assetBase: '/',
-        detailDistance: isMob ? 450 : 700,
-        propDistance: isMob ? 850 : 1400,
-        traffic: false,
-      });
-      cityScene.add(vrahmCity.group);
-      vrahmCity.setMood(settingsStore.get().timeOfDay || 'day');
-      window.__vrahmCity = vrahmCity;
+      try {
+        const vrahmLoader = new GLTFLoader();
+        vrahmCity = await createVrahmCity(THREE, vrahmData, {
+          loadGLB: (u) => vrahmLoader.loadAsync(u),
+          assetBase: '/',
+          detailDistance: 700,
+          propDistance: 1400,
+          traffic: false,
+        });
+        cityScene.add(vrahmCity.group);
+        vrahmCity.setMood(settingsStore.get().timeOfDay || 'day');
+        window.__vrahmCity = vrahmCity;
+      } catch (err) {
+        console.warn('[vrahm-city] build failed, falling back to optimized world:', err);
+        useNewCity = false;
+        city = buildCity(cityScene, data, osmMeta, { skipMeshes: false });
+      }
     }
-    const vrahmSky = useNewCity
-      ? createVrahmSkyAndLighting(cityScene, renderer, sunLight)
-      : null;
-    if (vrahmSky) vrahmSky.applyMood(settingsStore.get().timeOfDay || 'day');
+    const vrahmSky = createVrahmSkyAndLighting(cityScene, renderer, sunLight);
+    vrahmSky.applyMood(settingsStore.get().timeOfDay || 'day');
     const landmarks3D = useNewCity
       ? { setNightMode: () => {}, group: new THREE.Group() }
       : createAhmedabadLandmarks3D(cityScene, city.solid);
