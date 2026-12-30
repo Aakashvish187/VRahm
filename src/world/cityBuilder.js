@@ -298,14 +298,11 @@ export function buildCity(scene, data, osmMeta = null) {
     dirtRoad: { mat: mats.dirtRoad, cast: false, receive: true },
     sidewalk: { mat: mats.sidewalk, cast: false, receive: true },
     laneMarking: { mat: mats.laneMarking, cast: false, receive: false },
-    building_0: { mat: mats.buildings[0], cast: true, receive: true },
-    building_1: { mat: mats.buildings[1], cast: true, receive: true },
-    building_2: { mat: mats.buildings[2], cast: true, receive: true },
-    building_3: { mat: mats.buildings[3], cast: true, receive: true },
-    building_4: { mat: mats.buildings[4], cast: true, receive: true },
-    building_5: { mat: mats.buildings[5], cast: true, receive: true },
     rooftop: { mat: mats.rooftop, cast: false, receive: true },
   };
+  mats.buildings.forEach((mat, i) => {
+    matLookup[`building_${i}`] = { mat, cast: true, receive: true };
+  });
 
   for (const chunk of chunks.values()) {
     for (const [matKey, geos] of chunk.bins.entries()) {
@@ -313,6 +310,7 @@ export function buildCity(scene, data, osmMeta = null) {
       const merged = mergeGeometries(geos, false);
       if (!merged) continue;
       const cfg = matLookup[matKey];
+      if (!cfg) continue;
       const mesh = new THREE.Mesh(merged, cfg.mat);
       mesh.castShadow = cfg.cast;
       mesh.receiveShadow = cfg.receive;
