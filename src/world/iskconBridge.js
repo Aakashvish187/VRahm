@@ -102,9 +102,42 @@ function signBoard(text) {
   return new THREE.Mesh(new THREE.PlaneGeometry(6, 1.5), new THREE.MeshBasicMaterial({ map }));
 }
 
-export function createIskconBridge(scene, paths) {
+export function createIskconBridge(scene, paths, opts = {}) {
+  const skipMeshes = Boolean(opts.skipMeshes);
+  const DECK_H_NEW = 6;
+  const RAMP_NEW = 110;
   const decks = paths.filter((p) => p.layer === 1 && NAMES.includes(p.name));
-  const lines = decks.map((p) => sample(p.q));
+  const lines = decks.map((p) => {
+    const pts = sample(p.q);
+    if (skipMeshes && pts.length) {
+      const totalS = pts.at(-1).s || 1;
+      for (const pt of pts) {
+        const t = Math.max(0, Math.min(1, pt.s / RAMP_NEW, (totalS - pt.s) / RAMP_NEW));
+        pt.h = DECK_H_NEW * smooth(t);
+      }
+    }
+    return pts;
+  });
+  if (skipMeshes) {
+    function surfaceAt(x, z) {
+      let best = null, bestD = (WIDTH / 2) ** 2;
+      for (const pts of lines) {
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1], b = pts[i];
+          const dx = b.x - a.x, dz = b.z - a.z;
+          const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+          const d = (x - a.x - dx * t) ** 2 + (z - a.z - dz * t) ** 2;
+          if (d < bestD) { bestD = d; best = a.h + (b.h - a.h) * t; }
+        }
+      }
+      return best;
+    }
+    function getElevationAt(x, z, currentY = 0) {
+      const h = surfaceAt(x, z);
+      return h !== null && Math.abs(h - currentY) < 1.8 ? h : 0;
+    }
+    return { getElevationAt, surfaceAt };
+  }
   const std = (color, roughness = 0.85) =>
     new THREE.MeshStandardMaterial({ color, roughness, side: THREE.DoubleSide });
   const asphalt = std(0x3b4046), concrete = std(0xb9b4a8), barrier = std(0xe6e0d0);

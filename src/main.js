@@ -2,9 +2,11 @@ import './styles/main.css';
 import './styles/mobile.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createEngine } from './core/engine.js';
 import { createCameraSystem } from './core/cameraSystem.js';
-import { planLandmarks } from './world/landmarks.js';
+import { createVrahmCity } from './world/vrahm/threeAdapter.js';
+import { createVrahmSkyAndLighting } from './world/vrahm/skyAndLighting.js';
 import { buildCity } from './world/cityBuilder.js';
 import { createAhmedabadLandmarks3D } from './world/ahmedabadLandmarks3D.js';
 import { createTrafficInfrastructure } from './world/trafficSignals.js';
@@ -110,12 +112,52 @@ async function init() {
     const { renderer, camera, cityScene, sunLight, updateSunTarget } = createEngine();
     const qualityManager = createQualityManager({ renderer, sunLight });
     qualityManager.apply(settingsStore.get().graphics || qualityManager.detectRecommended());
-    const landmarkPlan = planLandmarks(data);
-    const city = buildCity(cityScene, data, osmMeta);
-    landmarkPlan.attach(cityScene, city);
-    const landmarks3D = createAhmedabadLandmarks3D(cityScene, city.solid);
-    const iskconBridge = createIskconBridge(cityScene, city.paths);
-    const ahmedabadProps = createAhmedabadProps(cityScene, city.paths, city.solid);
+    // Load new Ahmedabad city package (16,500 buildings, real roads, flyovers & 6 landmark GLBs)
+    loadingBar.style.width = '40%';
+    loadingStatus.textContent = 'Loading Ahmedabad city package...';
+    const vrahmKeys = ['pois', 'green', 'roads', 'buildings', 'kit_places', 'kit_roads', 'kit_buildings', 'osm'];
+    const vrahmData = {};
+    let vrahmCity = null;
+    let useNewCity = false;
+    try {
+      const results = await Promise.all(
+        vrahmKeys.map((k) => fetch(`/data/vrahm/${k}.json`).then((r) => {
+          if (!r.ok) throw new Error(`${k}.json HTTP ${r.status}`);
+          return r.json();
+        }))
+      );
+      vrahmKeys.forEach((k, i) => { vrahmData[k] = results[i]; });
+      useNewCity = true;
+    } catch (err) {
+      console.warn('[vrahm-city] package fetch failed, falling back to legacy world:', err);
+    }
+
+    const city = buildCity(cityScene, data, osmMeta, { skipMeshes: useNewCity });
+    if (useNewCity) {
+      const vrahmLoader = new GLTFLoader();
+      const isMob = Math.min(window.innerWidth, window.innerHeight) < 600;
+      vrahmCity = await createVrahmCity(THREE, vrahmData, {
+        loadGLB: (u) => vrahmLoader.loadAsync(u),
+        assetBase: '/',
+        detailDistance: isMob ? 450 : 700,
+        propDistance: isMob ? 850 : 1400,
+        traffic: false,
+      });
+      cityScene.add(vrahmCity.group);
+      vrahmCity.setMood(settingsStore.get().timeOfDay || 'day');
+      window.__vrahmCity = vrahmCity;
+    }
+    const vrahmSky = useNewCity
+      ? createVrahmSkyAndLighting(cityScene, renderer, sunLight)
+      : null;
+    if (vrahmSky) vrahmSky.applyMood(settingsStore.get().timeOfDay || 'day');
+    const landmarks3D = useNewCity
+      ? { setNightMode: () => {}, group: new THREE.Group() }
+      : createAhmedabadLandmarks3D(cityScene, city.solid);
+    const iskconBridge = createIskconBridge(cityScene, city.paths, { skipMeshes: useNewCity });
+    const ahmedabadProps = useNewCity
+      ? { setNightMode: () => {} }
+      : createAhmedabadProps(cityScene, city.paths, city.solid);
     const timeOfDay = createTimeOfDayManager({
       scene: cityScene,
       sunLight,
@@ -385,7 +427,11 @@ async function init() {
         }
         $('hud-cam-label').textContent = camSys.getMode().label;
       },
-      onTimeOfDayChange: (mode) => timeOfDay.setMode(mode),
+      onTimeOfDayChange: (mode) => {
+        timeOfDay.setMode(mode);
+        vrahmCity?.setMood(mode === 'afternoon' || mode === 'morning' ? 'day' : mode);
+        vrahmSky?.applyMood(mode);
+      },
       onGraphicsChange: (preset) => qualityManager.apply(preset),
       onReplayTutorial: () => onboarding.open(true),
       onVehicleSelected: (vehId) => {
@@ -1206,6 +1252,9 @@ async function init() {
         player.setNightLights(tod.isNight, settingsStore.get().graphics !== 'low');
         traffic.setNightMode(tod.isNight);
         city.setNight?.(tod.isNight);
+        vrahmCity?.setMood(tod.isNight ? 'night' : 'day');
+        vrahmCity?.update(camera);
+        vrahmSky?.update(camera, now * 0.001);
         landmarks3D.setNightMode?.(tod.isNight);
         player.setIndicators(currentIndicator, now);
 
