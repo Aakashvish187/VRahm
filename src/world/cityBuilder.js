@@ -230,12 +230,34 @@ export function buildCity(scene, data, osmMeta = null) {
     }
   });
 
+  // True when (x,z) lies within a road carriageway plus a margin
+  const onRoad = (x, z, margin) =>
+    paths.some(({ w, q }) =>
+      q.some((b, i) => {
+        if (!i) return false;
+        const a = q[i - 1], dx = b.x - a.x, dz = b.y - a.y;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.y) * dz) / (dx * dx + dz * dz || 1)));
+        return Math.hypot(x - a.x - dx * t, z - a.y - dz * t) < w / 2 + margin;
+      })
+    );
+
   // Buildings (D.b) + 50x50m collision & selection hash grid
   const grid = {};
   const buildingsById = new Map();
   data.b.forEach(([h, flat], idx) => {
     const a = toVec2List(flat);
     if (a.length < 3) return;
+    const q = a.map((v) => new THREE.Vector2(v.x, -v.y));
+    const xs = q.map((v) => v.x);
+    const zs = q.map((v) => v.y);
+    const minX = Math.min(...xs);
+    const maxX = Math.max(...xs);
+    const minZ = Math.min(...zs);
+    const maxZ = Math.max(...zs);
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    // Skip buildings whose center sits inside a road carriageway
+    if (onRoad(cx, cz, 0.25)) return;
     const shape = new THREE.Shape(a);
     const geo = new THREE.ExtrudeGeometry(shape, {
       depth: h,
@@ -247,16 +269,6 @@ export function buildCity(scene, data, osmMeta = null) {
     else if (bm?.shop || bm?.amenity) styleIdx = 4; // Warm ochre retail/commercial
     else if (h <= 7.5) styleIdx = idx % 2 === 0 ? 5 : 1; // Sage villa or terracotta low-rise
     pushToChunk(geo, `building_${styleIdx}`, 0, a[0].x, -a[0].y);
-
-    const q = a.map((v) => new THREE.Vector2(v.x, -v.y));
-    const xs = q.map((v) => v.x);
-    const zs = q.map((v) => v.y);
-    const minX = Math.min(...xs);
-    const maxX = Math.max(...xs);
-    const minZ = Math.min(...zs);
-    const maxZ = Math.max(...zs);
-    const cx = (minX + maxX) / 2;
-    const cz = (minZ + maxZ) / 2;
     if (h >= 6 && maxX - minX > 4 && maxZ - minZ > 4) {
       const rw = Math.min(18, (maxX - minX) * 0.42);
       const rd = Math.min(18, (maxZ - minZ) * 0.42);
@@ -377,16 +389,6 @@ export function buildCity(scene, data, osmMeta = null) {
   }
 
   // Instanced roadside trees (filtered so none spawn inside buildings)
-  // True when (x,z) lies within a road plus a margin
-  const onRoad = (x, z, margin) =>
-    paths.some(({ w, q }) =>
-      q.some((b, i) => {
-        if (!i) return false;
-        const a = q[i - 1], dx = b.x - a.x, dz = b.y - a.y;
-        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.y) * dz) / (dx * dx + dz * dz || 1)));
-        return Math.hypot(x - a.x - dx * t, z - a.y - dz * t) < w / 2 + margin;
-      })
-    );
   const validTrees = treeCandidates.filter((t) => !solid(t.x, t.z) && !onRoad(t.x, t.z, 1.2)).slice(0, 900);
   const trunksMap = new Map();
   for (const t of validTrees) {

@@ -54,13 +54,27 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
   function spawnOn(list, nearPos = null) {
     let p = list[(Math.random() * list.length) | 0];
     if (nearPos && list.length > 10) {
-      for (let attempt = 0; attempt < 8; attempt++) {
+      // Strongly prefer roads 25m–260m from the player so streets feel immediately alive
+      let foundClose = false;
+      for (let attempt = 0; attempt < 24; attempt++) {
         const cand = list[(Math.random() * list.length) | 0];
-        const pt = cand.q[0];
+        const pt = cand.q[Math.floor(Math.random() * cand.q.length)];
         const dSq = (pt.x - nearPos.x) ** 2 + (pt.y - nearPos.z) ** 2;
-        if (dSq > 140 * 140 && dSq < 520 * 520) {
+        if (dSq > 25 * 25 && dSq < 260 * 260) {
           p = cand;
+          foundClose = true;
           break;
+        }
+      }
+      if (!foundClose) {
+        for (let attempt = 0; attempt < 12; attempt++) {
+          const cand = list[(Math.random() * list.length) | 0];
+          const pt = cand.q[0];
+          const dSq = (pt.x - nearPos.x) ** 2 + (pt.y - nearPos.z) ** 2;
+          if (dSq > 20 * 20 && dSq < 480 * 480) {
+            p = cand;
+            break;
+          }
         }
       }
     }
@@ -185,14 +199,22 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
       const distSq = (x - playerPos.x) ** 2 + (z - playerPos.z) ** 2;
       o.distSq = distSq;
 
-      // Player-centric respawn if vehicle drifted > 750m away
-      if (distSq > 750 * 750) {
+      // Player-centric respawn if vehicle drifted > 300m away so roads stay lively
+      if (distSq > 300 * 300) {
         const sp = spawnOn(idx < 120 ? pool : paths, playerPos);
         o.p = sp.p;
         o.i = sp.i;
         o.n = sp.n;
         o.t = sp.t;
-        o.m.visible = false;
+        const na = o.p.q[o.i];
+        const nb = o.p.q[o.n];
+        const nx = na.x + (nb.x - na.x) * o.t;
+        const nz = na.y + (nb.y - na.y) * o.t;
+        o.x = nx;
+        o.z = nz;
+        o.m.position.set(nx, flyoverY(o), nz);
+        o.m.visible = (nx - playerPos.x) ** 2 + (nz - playerPos.z) ** 2 < 320 * 320;
+        if (o.m.visible) visibleCount++;
         continue;
       }
 

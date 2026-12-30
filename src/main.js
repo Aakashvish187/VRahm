@@ -5,11 +5,13 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { createEngine } from './core/engine.js';
 import { createCameraSystem } from './core/cameraSystem.js';
 import { buildCity } from './world/cityBuilder.js';
+import { createAhmedabadLandmarks3D } from './world/ahmedabadLandmarks3D.js';
 import { createTrafficInfrastructure } from './world/trafficSignals.js';
 import { createPlayerCar } from './entities/playerCar.js';
 import { createTrafficSystem } from './entities/traffic.js';
 import { createPropertyMarkers } from './features/properties.js';
 import { createFlatTour } from './features/flatTour.js';
+import { createSatelliteGreens } from './features/satelliteGreens.js';
 import { createInputManager } from './input/controls.js';
 import { createDrivingHud } from './ui/drivingHud.js';
 import { localToLatLng, formatLatLng } from './geo/coords.js';
@@ -106,6 +108,7 @@ async function init() {
     const qualityManager = createQualityManager({ renderer, sunLight });
     qualityManager.apply(settingsStore.get().graphics || qualityManager.detectRecommended());
     const city = buildCity(cityScene, data, osmMeta);
+    const landmarks3D = createAhmedabadLandmarks3D(cityScene, city.solid);
     const iskconBridge = createIskconBridge(cityScene, city.paths);
     const ahmedabadProps = createAhmedabadProps(cityScene, city.paths, city.solid);
     const timeOfDay = createTimeOfDayManager({
@@ -161,6 +164,14 @@ async function init() {
     propertyStore.loadVerifiedProjects();
 
     const flatTour = createFlatTour();
+    let satelliteGreens = null;
+    createSatelliteGreens(cityScene)
+      .then((sg) => {
+        satelliteGreens = sg;
+      })
+      .catch((err) => console.warn('[SatelliteGreens] init error:', err));
+    const worldSolid = (x, z) =>
+      city.solid(x, z) || Boolean(satelliteGreens?.hits(x, z));
     const hud = createDrivingHud();
     const routePlanner = createRoutePlanner(
       cityScene,
@@ -1138,6 +1149,7 @@ async function init() {
         const tod = timeOfDay.update(dt);
         player.setNightLights(tod.isNight, settingsStore.get().graphics !== 'low');
         traffic.setNightMode(tod.isNight);
+        landmarks3D.setNightMode?.(tod.isNight);
         player.setIndicators(currentIndicator, now);
 
         const inp = input.getState();
@@ -1153,9 +1165,10 @@ async function init() {
         }
 
         if (legacyViewMode === 'drive') {
+          satelliteGreens?.updateLOD(camera);
           if (!avatar.isInVehicle()) {
             audio.updateEngine(0, false);
-            avatar.updateOnFoot(dt, inp, city.solid, camera);
+            avatar.updateOnFoot(dt, inp, worldSolid, camera);
             updateSunTarget(avatar.getPosition());
             city.updateChunks(avatar.getPosition(), qualityManager.getChunkRadius());
             renderer.render(cityScene, camera);
@@ -1163,7 +1176,7 @@ async function init() {
           }
 
           avatar.syncSeat();
-          const state = player.update(dt, inp, city.solid, traffic.list);
+          const state = player.update(dt, inp, worldSolid, traffic.list);
           player.mesh.userData.lastSpeedKmh = state.speedKmh;
           const elevY = iskconBridge.getElevationAt(state.position.x, state.position.z, state.y || 0);
           player.setElevation(elevY);
