@@ -108,10 +108,10 @@ export function createPlayerCar(scene, paths, profileId = 'hatchback', paintColo
     const lowOn = headlightMode === 'low' || headlightMode === 'high' || (headlightMode === 'auto' && isNight);
     const highOn = headlightMode === 'high';
     if (model.headlightMat) {
-      model.headlightMat.emissiveIntensity = highOn ? 3.2 : lowOn ? 2.4 : 0.45;
+      model.headlightMat.emissiveIntensity = highOn ? 6.0 : lowOn ? 4.2 : 0.45;
     }
     if (model.headlightBeam) {
-      model.headlightBeam.intensity = highOn && allowBeam ? 7.5 : lowOn && allowBeam ? 4.5 : 0;
+      model.headlightBeam.intensity = highOn && allowBeam ? 26.0 : lowOn && allowBeam ? 16.0 : 0;
     }
   }
 

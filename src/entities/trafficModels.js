@@ -345,7 +345,7 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
 
   const isMobile =
     typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600;
-  const maxClones = isMobile ? 2 : 4;
+  const maxClones = isMobile ? 5 : 8;
 
   if (spec.glbUrl && typeof window !== 'undefined' && !(isMobile && spec.heavyOnMobile)) {
     const used = customGlbCounts.get(type) || 0;
@@ -353,7 +353,9 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
       customGlbCounts.set(type, used + 1);
       loadGlbOnce(spec.glbUrl)
         .then((scene) => {
-          const clone = normalizeVehicleClone(scene, spec.length, false);
+          // Slightly generous real-world visual scale on cars/SUVs/police so they read clearly on wide roads
+          const scaleLen = spec.category === 'bus' ? spec.length : spec.length * 1.12;
+          const clone = normalizeVehicleClone(scene, scaleLen, false);
           const wheelNodes = [];
           clone.traverse((o) => {
             if (o.isMesh) o.castShadow = false;

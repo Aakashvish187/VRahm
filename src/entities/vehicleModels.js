@@ -239,11 +239,11 @@ export function createHatchbackModel(paintColor = 0xc92a35) {
     addPart(new THREE.BoxGeometry(0.12, 0.09, 0.09), indMat, side * 0.78, 0.74, -1.87, 0, 0, 0, false);
   }
 
-  // Nighttime headlight SpotLight beam
-  const headlightBeam = new THREE.SpotLight(0xfff4d6, 0, 55, Math.PI * 0.24, 0.45, 1.4);
-  headlightBeam.position.set(0, 0.75, 1.85);
+  // Nighttime headlight SpotLight beam (bright, long-throw warm white beam)
+  const headlightBeam = new THREE.SpotLight(0xfff6dd, 0, 95, Math.PI * 0.28, 0.55, 1.1);
+  headlightBeam.position.set(0, 0.8, 1.95);
   const headlightTarget = new THREE.Object3D();
-  headlightTarget.position.set(0, 0.1, 18);
+  headlightTarget.position.set(0, 0.05, 30);
   bodyGroup.add(headlightTarget);
   headlightBeam.target = headlightTarget;
   bodyGroup.add(headlightBeam);

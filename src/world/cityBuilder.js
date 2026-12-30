@@ -187,8 +187,8 @@ export function buildCity(scene, data, osmMeta = null) {
           pushToChunk(dashGeo, 'laneMarking', y + 0.015, lx, -ly);
         }
 
-        // Streetlights & roadside trees every ~45m
-        const propStep = 45;
+        // Streetlights & roadside trees along every road (~32m spacing)
+        const propStep = 32;
         const propCount = rm?.bridge ? 0 : Math.floor(segLen / propStep);
         for (let k = 0; k < propCount; k++) {
           const t = (k + 0.5) / Math.max(1, propCount);
@@ -409,8 +409,8 @@ export function buildCity(scene, data, osmMeta = null) {
   solid = (x, z) => hitsBuilding(x, z) || hitsTree(x, z);
   createTrees(scene, validTrees);
 
-  // Instanced streetlights with soft night pools & halos
-  const validLamps = lampCandidates.filter((l) => !solid(l.x, l.z) && !onRoad(l.x, l.z, 0.3)).slice(0, 600);
+  // Instanced streetlights with soft night pools & halos across all roads
+  const validLamps = lampCandidates.filter((l) => !solid(l.x, l.z) && !onRoad(l.x, l.z, 0.3)).slice(0, 2600);
   const setNight = createStreetLamps(scene, validLamps);
 
   // Real OSM POI Labels (D.t)

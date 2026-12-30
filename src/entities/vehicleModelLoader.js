@@ -75,7 +75,9 @@ export function normalizeVehicleClone(sourceObj, targetLength, castShadow = true
   const box2 = new THREE.Box3().setFromObject(obj);
   const size2 = new THREE.Vector3();
   box2.getSize(size2);
-  const scale = targetLength / Math.max(0.1, size2.z);
+  // Scale by the actual longest horizontal dimension (Z after orientation) so cars are never shrunk
+  const horizLen = Math.max(0.1, size2.z, size2.x * 0.95);
+  const scale = targetLength / horizLen;
   obj.scale.setScalar(scale);
 
   const box3 = new THREE.Box3().setFromObject(obj);
