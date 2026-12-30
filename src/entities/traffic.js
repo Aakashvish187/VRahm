@@ -17,31 +17,31 @@ export const DENSITY_PRESETS = {
 };
 
 const TYPE_DISTRIBUTION = [
-  'scooter',
+  'scorpio_n',
+  'fortuner',
+  'maruti_800',
+  'tata_safari',
+  'ford_endeavour',
+  'skyline_r34',
+  'skyline_v38',
+  'pontiac_gto',
+  'shelby_patrol',
+  'luxury_bus',
+  'chennai_auto',
   'scooter',
   'motorcycle',
-  'motorcycle',
-  'auto',
-  'auto',
   'auto',
   'erickshaw',
   'cargo_auto',
-  'scooter',
-  'motorcycle',
   'police_bike',
-  'hatchback',
   'hatchback',
   'sedan',
   'suv',
-  'premium',
   'van',
   'delivery',
   'bus',
-  'schoolbus',
   'truck',
-  'police',
   'ambulance',
-  'fire',
 ];
 
 const GRID_CELL = 36;
@@ -274,7 +274,7 @@ export function createTrafficSystem(scene, paths, nodes, pool, signals, solid, f
         }
       }
       // Auto-rickshaw pickup/drop-off brief stop near commercial road edges
-      if (o.type === 'auto' || o.type === 'erickshaw') {
+      if (o.type === 'auto' || o.type === 'erickshaw' || o.type === 'chennai_auto') {
         if (o.pickupTimer > 0) {
           o.pickupTimer -= dt;
           desiredSpeed = 0;

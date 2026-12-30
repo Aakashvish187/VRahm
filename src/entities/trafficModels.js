@@ -200,16 +200,87 @@ export const TRAFFIC_TYPES = {
     length: 7.6, width: 2.4, maxSpeed: 13.5, accel: 3.2, decel: 7.0, turnRate: 5.2,
     canOvertake: true, laneBias: 0.22, isEmergency: true, colors: [0xc81e1e],
   },
+  // --- User-supplied 11 Real GLB Fleet ---
+  scorpio_n: {
+    length: 4.66, width: 1.92, maxSpeed: 16.5, accel: 4.6, decel: 8.8, turnRate: 7.2,
+    canOvertake: true, laneBias: 0.20, colors: [0x1c1f24, 0xf2f2ee],
+    glbUrl: '/models/vehicles/traffic/SUVs/2022_mahindra_scorpio-n.glb',
+    category: 'suv',
+  },
+  fortuner: {
+    length: 4.70, width: 1.84, maxSpeed: 17.0, accel: 4.8, decel: 9.0, turnRate: 7.0,
+    canOvertake: true, laneBias: 0.20, colors: [0xf4f4f2, 0x222629],
+    glbUrl: '/models/vehicles/traffic/SUVs/2015_toyota_fortuner.glb',
+    category: 'suv',
+  },
+  tata_safari: {
+    length: 4.66, width: 1.89, maxSpeed: 15.8, accel: 4.2, decel: 8.4, turnRate: 6.8,
+    canOvertake: true, laneBias: 0.22, colors: [0x2c4257, 0xe8ecef],
+    glbUrl: '/models/vehicles/traffic/SUVs/2021_tata_safari.glb',
+    category: 'suv',
+  },
+  ford_endeavour: {
+    length: 4.89, width: 1.86, maxSpeed: 15.5, accel: 4.0, decel: 8.2, turnRate: 6.5,
+    canOvertake: true, laneBias: 0.21, colors: [0x3b4046, 0xf2f0ea],
+    glbUrl: '/models/vehicles/traffic/SUVs/2018_ford_everestendeavour.glb',
+    category: 'suv',
+  },
+  maruti_800: {
+    length: 3.34, width: 1.44, maxSpeed: 10.5, accel: 3.2, decel: 7.6, turnRate: 8.6,
+    canOvertake: false, laneBias: 0.30, colors: [0xf4f2ec, 0x9b2226],
+    glbUrl: '/models/vehicles/traffic/classic/maruti_800_ac.glb',
+    category: 'small_car',
+  },
+  pontiac_gto: {
+    length: 5.24, width: 1.88, maxSpeed: 18.0, accel: 5.6, decel: 9.2, turnRate: 7.0,
+    canOvertake: true, laneBias: 0.20, colors: [0x8b2635, 0x2c3e50],
+    glbUrl: '/models/vehicles/traffic/classic/1965_pontiac_gto.glb',
+    category: 'classic',
+  },
+  skyline_r34: {
+    length: 4.60, width: 1.79, maxSpeed: 20.5, accel: 6.6, decel: 10.8, turnRate: 8.4,
+    canOvertake: true, laneBias: 0.18, colors: [0x1e40af, 0xe2e8f0],
+    glbUrl: '/models/vehicles/traffic/sports/1999_nissan_skyline_gt-r34_c-_west_srs_edition.glb',
+    category: 'sports',
+  },
+  skyline_v38: {
+    length: 4.70, width: 1.86, maxSpeed: 20.8, accel: 6.8, decel: 11.0, turnRate: 8.5,
+    canOvertake: true, laneBias: 0.18, colors: [0xd8dde4, 0x1c222b],
+    glbUrl: '/models/vehicles/traffic/sports/2027_nissan_skyline_v38.glb',
+    category: 'sports',
+  },
+  shelby_patrol: {
+    length: 4.78, width: 1.88, maxSpeed: 18.0, accel: 6.2, decel: 10.5, turnRate: 8.2,
+    canOvertake: true, laneBias: 0.19, isEmergency: true, colors: [0xf4f6f8],
+    glbUrl: '/models/vehicles/traffic/emergency/2013_ford_shelby_gt500_-_patrol.glb',
+    category: 'emergency',
+  },
+  luxury_bus: {
+    length: 11.2, width: 2.55, maxSpeed: 12.2, accel: 2.0, decel: 5.5, turnRate: 4.2,
+    canOvertake: false, laneBias: 0.25, colors: [0xf4f4f2],
+    glbUrl: '/models/vehicles/traffic/buses/ena_luxury_coach__3d_bus_game_asset.glb',
+    category: 'bus',
+  },
+  chennai_auto: {
+    length: 2.65, width: 1.35, maxSpeed: 8.4, accel: 3.1, decel: 7.4, turnRate: 8.8,
+    canOvertake: false, laneBias: 0.35, colors: [0xf2c21a],
+    glbUrl: '/models/vehicles/traffic/auto-rickshaws/chennai_auto.glb',
+    category: 'auto',
+  },
 };
+
+const customGlbCounts = new Map();
+const MAX_CLONES_PER_CUSTOM_GLB = 3;
 
 export function createTrafficVehicleMesh(type, variantIdx = 0) {
   const spec = TRAFFIC_TYPES[type] || TRAFFIC_TYPES.hatchback;
   const color = spec.colors[variantIdx % spec.colors.length];
   const g = new THREE.Group();
 
-  if (type === 'hatchback' || type === 'sedan' || type === 'suv' || type === 'police' || type === 'premium') {
-    const isSedan = type === 'sedan' || type === 'premium';
-    const isSuv = type === 'suv' || type === 'police';
+  const cat = spec.category || type;
+  if (cat === 'hatchback' || cat === 'sedan' || cat === 'suv' || cat === 'police' || cat === 'premium' || cat === 'small_car' || cat === 'classic' || cat === 'sports' || cat === 'emergency') {
+    const isSedan = cat === 'sedan' || cat === 'premium' || cat === 'classic' || cat === 'sports';
+    const isSuv = cat === 'suv' || cat === 'police' || cat === 'emergency';
     const bodyLen = isSedan ? 4.3 : isSuv ? 4.4 : 3.7;
     const h = isSuv ? 0.62 : 0.5;
     addBox(g, 1.68, h, bodyLen, color, 0, 0.5, 0);
@@ -268,7 +339,7 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
       addHelmet(g, isPolBike ? 0xf4f6f8 : i ? 0xeeeeee : 0x1c1e22, 0, 1.6, z + 0.06);
     });
     addLights(g, 0, 0.74, -0.74, 0.72);
-  } else if (type === 'auto' || type === 'erickshaw' || type === 'cargo_auto') {
+  } else if (type === 'auto' || type === 'erickshaw' || type === 'cargo_auto' || type === 'chennai_auto') {
     const isElectric = type === 'erickshaw';
     const isCargo = type === 'cargo_auto';
     addBox(g, 1.32, 0.5, 1.5, color, 0, 0.6, -0.45);
@@ -301,7 +372,7 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
     addTyre(g, 0.24, -0.66, 0.24, -0.8);
     addTyre(g, 0.24, 0.66, 0.24, -0.8);
     addLights(g, 0.2, 1.09, -1.23, 0.68);
-  } else if (type === 'bus' || type === 'schoolbus') {
+  } else if (type === 'bus' || type === 'schoolbus' || type === 'luxury_bus') {
     const isSchool = type === 'schoolbus';
     const bLen = isSchool ? 8.3 : 9.1;
     addBox(g, 2.42, 2.35, bLen, color, 0, 1.55, 0);
@@ -363,7 +434,21 @@ export function createTrafficVehicleMesh(type, variantIdx = 0) {
     tireRadius: g.userData.wheelRadius || 0.3,
   });
 
-  if (type === 'sedan' && typeof window !== 'undefined') {
+  if (spec.glbUrl && typeof window !== 'undefined') {
+    const used = customGlbCounts.get(type) || 0;
+    if (used < MAX_CLONES_PER_CUSTOM_GLB) {
+      customGlbCounts.set(type, used + 1);
+      loadGlbOnce(spec.glbUrl)
+        .then((scene) => {
+          const clone = normalizeVehicleClone(scene, spec.length, false);
+          g.children.forEach((c) => {
+            if (c !== g.userData.contactShadowGroup) c.visible = false;
+          });
+          g.add(clone);
+        })
+        .catch(() => {});
+    }
+  } else if (type === 'sedan' && typeof window !== 'undefined') {
     loadGlbOnce('/models/vehicles/traffic/honda_city_2017.glb')
       .then((scene) => {
         const clone = normalizeVehicleClone(scene, 4.35, false, { paintColor: color });
