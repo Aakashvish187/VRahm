@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createEngine } from './core/engine.js';
 import { createCameraSystem } from './core/cameraSystem.js';
 import { createVrahmCity } from './world/vrahm/threeAdapter.js';
+import { createVrahmSkyAndLighting } from './world/vrahm/skyAndLighting.js';
 import { buildCity } from './world/cityBuilder.js';
 import { createAhmedabadLandmarks3D } from './world/ahmedabadLandmarks3D.js';
 import { createTrafficInfrastructure } from './world/trafficSignals.js';
@@ -146,6 +147,10 @@ async function init() {
       vrahmCity.setMood(settingsStore.get().timeOfDay || 'day');
       window.__vrahmCity = vrahmCity;
     }
+    const vrahmSky = useNewCity
+      ? createVrahmSkyAndLighting(cityScene, renderer, sunLight)
+      : null;
+    if (vrahmSky) vrahmSky.applyMood(settingsStore.get().timeOfDay || 'day');
     const landmarks3D = useNewCity
       ? { setNightMode: () => {}, group: new THREE.Group() }
       : createAhmedabadLandmarks3D(cityScene, city.solid);
@@ -425,6 +430,7 @@ async function init() {
       onTimeOfDayChange: (mode) => {
         timeOfDay.setMode(mode);
         vrahmCity?.setMood(mode === 'afternoon' || mode === 'morning' ? 'day' : mode);
+        vrahmSky?.applyMood(mode);
       },
       onGraphicsChange: (preset) => qualityManager.apply(preset),
       onReplayTutorial: () => onboarding.open(true),
@@ -1248,6 +1254,7 @@ async function init() {
         city.setNight?.(tod.isNight);
         vrahmCity?.setMood(tod.isNight ? 'night' : 'day');
         vrahmCity?.update(camera);
+        vrahmSky?.update(camera, now * 0.001);
         landmarks3D.setNightMode?.(tod.isNight);
         player.setIndicators(currentIndicator, now);
 
