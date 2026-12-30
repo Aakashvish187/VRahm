@@ -15,6 +15,7 @@ import { createTrafficSystem } from './entities/traffic.js';
 import { createPropertyMarkers } from './features/properties.js';
 import { createFlatTour } from './features/flatTour.js';
 import { createHighwayHeights } from './features/highwayHeights.js';
+import { createGardenCourt } from './features/gardenCourt.js';
 import { createInputManager } from './input/controls.js';
 import { createDrivingHud } from './ui/drivingHud.js';
 import { localToLatLng, formatLatLng } from './geo/coords.js';
@@ -212,7 +213,8 @@ async function init() {
 
     const flatTour = createFlatTour();
     const highwayHeights = createHighwayHeights(cityScene, { toLatLng: localToLatLng });
-    const worldSolid = (x, z) => city.solid(x, z) || highwayHeights.hits(x, z);
+    const gardenCourt = createGardenCourt(cityScene, { toLatLng: localToLatLng });
+    const worldSolid = (x, z) => city.solid(x, z) || highwayHeights.hits(x, z) || gardenCourt.hits(x, z);
     const hud = createDrivingHud();
     const routePlanner = createRoutePlanner(
       cityScene,
@@ -222,7 +224,7 @@ async function init() {
       iskconBridge
     );
     const lmPlaces = globalThis.__vrahmLandmarks?.getSearchPlaces?.(localToLatLng) || [];
-    routePlanner.registerPlaces([...lmPlaces, highwayHeights.getSearchPlace()]);
+    routePlanner.registerPlaces([...lmPlaces, highwayHeights.getSearchPlace(), gardenCourt.getSearchPlace()]);
     const navMinimap = createNavigationMinimap($('mob-minimap-canvas'), city.paths);
     const mobMinimapModeBtn = $('mob-minimap-mode');
     if (mobMinimapModeBtn) {
@@ -1287,6 +1289,7 @@ async function init() {
           player.setElevation(elevY);
           globalThis.__vrahmLandmarks?.update(player.mesh.position, (state.speedKmh || 0) / 3.6);
           highwayHeights.update(player.mesh.position, (state.speedKmh || 0) / 3.6);
+          gardenCourt.update(player.mesh.position, (state.speedKmh || 0) / 3.6);
 
           policeAI.update(dt, now, state, {
             enforcementEnabled: drivingRules.getRuleMode() !== 'FREE_DRIVE',
