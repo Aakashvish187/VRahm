@@ -1247,7 +1247,10 @@ async function init() {
         properties.update(dt);
         updateSunTarget(player.mesh.position);
         city.updateChunks(player.mesh.position, 1300);
-        renderer.render(cityScene, camera);
+        if (isMobDevice) {
+        if ((loop._fc = (loop._fc || 0) + 1) % 3 === 0) renderer.shadowMap.needsUpdate = true;
+      }
+      renderer.render(cityScene, camera);
         return;
       }
 
@@ -1264,7 +1267,10 @@ async function init() {
           gsm.setState(GAME_STATES.COUNTDOWN);
           $('countdown-text').hidden = false;
         }
-        renderer.render(cityScene, camera);
+        if (isMobDevice) {
+        if ((loop._fc = (loop._fc || 0) + 1) % 3 === 0) renderer.shadowMap.needsUpdate = true;
+      }
+      renderer.render(cityScene, camera);
         return;
       }
 
@@ -1286,7 +1292,10 @@ async function init() {
           gsm.setState(GAME_STATES.PLAYING);
           syncGameplayUI(true, Boolean(missionManager.getActiveMission()));
         }
-        renderer.render(cityScene, camera);
+        if (isMobDevice) {
+        if ((loop._fc = (loop._fc || 0) + 1) % 3 === 0) renderer.shadowMap.needsUpdate = true;
+      }
+      renderer.render(cityScene, camera);
         return;
       }
 
@@ -1319,7 +1328,10 @@ async function init() {
             avatar.updateOnFoot(dt, inp, worldSolid, camera);
             updateSunTarget(avatar.getPosition());
             city.updateChunks(avatar.getPosition(), qualityManager.getChunkRadius());
-            renderer.render(cityScene, camera);
+            if (isMobDevice) {
+        if ((loop._fc = (loop._fc || 0) + 1) % 3 === 0) renderer.shadowMap.needsUpdate = true;
+      }
+      renderer.render(cityScene, camera);
             return;
           }
 
@@ -1388,10 +1400,14 @@ async function init() {
           updateSunTarget(state.position);
           city.updateChunks(state.position, qualityManager.getChunkRadius());
 
+          const doSlowHud = Math.floor(now / 250) !== Math.floor((now - dt * 1000) / 250);
+          const doMinimap = Math.floor(now / 85) !== Math.floor((now - dt * 1000) / 85);
           const ll = localToLatLng(state.position.x, state.position.z);
-          $('hud-coords').textContent = formatLatLng(ll.lat, ll.lng);
-          mapLibre.syncPlayer(ll.lat, ll.lng);
-          fullMap?.syncPlayer(ll.lat, ll.lng);
+          if (doSlowHud) {
+            $('hud-coords').textContent = formatLatLng(ll.lat, ll.lng);
+            mapLibre.syncPlayer(ll.lat, ll.lng);
+            fullMap?.syncPlayer(ll.lat, ll.lng);
+          }
           if (Math.floor(now / 500) !== Math.floor((now - dt * 1000) / 500)) {
             mapLibre.panTo(ll.lat, ll.lng);
           }
@@ -1399,7 +1415,7 @@ async function init() {
           const prog = routePlanner.getProgress(state.position, state.angle);
           const turnBanner = $('gps-turn-banner');
           if (prog) {
-            navMinimap.update(state.position, state.angle, prog.activePoints || [], prog.closestIdx || 0, prog.destPos || null);
+            if (doMinimap) navMinimap.update(state.position, state.angle, prog.activePoints || [], prog.closestIdx || 0, prog.destPos || null);
             if (prog.offRoute && !prog.arrived) {
               const dest = routePlanner.getActiveDestination();
               if (dest) {
@@ -1427,7 +1443,7 @@ async function init() {
                 : `${prog.nextTurn} (${prog.distToTurn}m) • ~${prog.etaMinutes}m`,
             });
           } else {
-            navMinimap.update(state.position, state.angle, [], 0, null);
+            if (doMinimap) navMinimap.update(state.position, state.angle, [], 0, null);
             $('hud-route').hidden = true;
             if (turnBanner) turnBanner.hidden = true;
             mobileShell?.updateHud({
@@ -1521,6 +1537,9 @@ async function init() {
         }
       }
 
+      if (isMobDevice) {
+        if ((loop._fc = (loop._fc || 0) + 1) % 3 === 0) renderer.shadowMap.needsUpdate = true;
+      }
       renderer.render(cityScene, camera);
     }
 

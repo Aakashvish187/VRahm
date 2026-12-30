@@ -5,8 +5,10 @@ import * as THREE from 'three';
  * with a player-tracking directional shadow rig.
  */
 export function createEngine() {
+  const isMobInit =
+    typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600;
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: !isMobInit,
     powerPreference: 'high-performance',
   });
   function getViewportSize() {
@@ -22,7 +24,8 @@ export function createEngine() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobileScreen ? 1.15 : 1.5));
   renderer.setSize(initSize.w, initSize.h, false);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = isMobInit ? THREE.BasicShadowMap : THREE.PCFSoftShadowMap;
+  if (isMobInit) renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;

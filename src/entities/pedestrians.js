@@ -70,7 +70,9 @@ export function createPedestrianSystem(scene, paths, solid) {
   }
 
   function update(dt, playerPos) {
-    const activeMax = Math.max(10, Math.round(PED_COUNTS[densityMode] * timeOfDayScale));
+    const isMobPed = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600;
+    const rawMax = Math.max(10, Math.round(PED_COUNTS[densityMode] * timeOfDayScale));
+    const activeMax = isMobPed ? Math.min(18, rawMax) : rawMax;
     visibleCount = 0;
 
     for (let idx = 0; idx < peds.length; idx++) {

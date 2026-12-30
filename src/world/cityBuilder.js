@@ -419,8 +419,10 @@ export function buildCity(scene, data, osmMeta = null, opts = {}) {
   solid = (x, z) => hitsBuilding(x, z) || hitsTree(x, z);
   if (!skipMeshes) createTrees(scene, validTrees);
 
-  // Instanced streetlights with soft night pools & halos across all roads
-  const validLamps = lampCandidates.filter((l) => !solid(l.x, l.z) && !onRoad(l.x, l.z, 0.3)).slice(0, 2600);
+  // Instanced streetlights with soft night pools & halos across all roads (capped on mobile to cut overdraw)
+  const isMobBuild = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) < 600;
+  const maxLamps = isMobBuild ? 750 : 2600;
+  const validLamps = lampCandidates.filter((l) => !solid(l.x, l.z) && !onRoad(l.x, l.z, 0.3)).slice(0, maxLamps);
   const setNight = skipMeshes ? () => {} : createStreetLamps(scene, validLamps);
 
   // Real OSM POI Labels (D.t)
