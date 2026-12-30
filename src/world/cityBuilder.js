@@ -64,18 +64,21 @@ function createPoiSprite(text) {
  * - Real OSM POI labels from D.t
  * - Spatial collision grid (solid(x, z)) & road graph (paths, nodes)
  */
-export function buildCity(scene, data, osmMeta = null) {
+export function buildCity(scene, data, osmMeta = null, opts = {}) {
+  const skipMeshes = Boolean(opts.skipMeshes);
   const mats = createCityMaterials();
   const bMeta = osmMeta?.bMeta || [];
   const rMeta = osmMeta?.rMeta || [];
 
-  // Wide ground plane covering full Bodakdev dataset bounds
-  const groundGeo = new THREE.PlaneGeometry(9000, 9000);
-  groundGeo.rotateX(-Math.PI / 2);
-  const groundMesh = new THREE.Mesh(groundGeo, mats.ground);
-  groundMesh.position.y = -0.35;
-  groundMesh.receiveShadow = true;
-  scene.add(groundMesh);
+  // Wide ground plane covering full Bodakdev dataset bounds (skipped when vrahm-city-package provides the world)
+  if (!skipMeshes) {
+    const groundGeo = new THREE.PlaneGeometry(9000, 9000);
+    groundGeo.rotateX(-Math.PI / 2);
+    const groundMesh = new THREE.Mesh(groundGeo, mats.ground);
+    groundMesh.position.y = -0.35;
+    groundMesh.receiveShadow = true;
+    scene.add(groundMesh);
+  }
 
   // Spatial chunks: key -> { cx, cz, group, bins: Map<matKey, BufferGeometry[]> }
   const chunks = new Map();
@@ -317,20 +320,27 @@ export function buildCity(scene, data, osmMeta = null) {
     matLookup[`building_${i}`] = { mat, cast: true, receive: true };
   });
 
-  for (const chunk of chunks.values()) {
-    for (const [matKey, geos] of chunk.bins.entries()) {
-      if (!geos.length) continue;
-      const merged = mergeGeometries(geos, false);
-      if (!merged) continue;
-      const cfg = matLookup[matKey];
-      if (!cfg) continue;
-      const mesh = new THREE.Mesh(merged, cfg.mat);
-      mesh.castShadow = cfg.cast;
-      mesh.receiveShadow = cfg.receive;
-      chunk.group.add(mesh);
-      geos.forEach((g) => g.dispose());
+  if (!skipMeshes) {
+    for (const chunk of chunks.values()) {
+      for (const [matKey, geos] of chunk.bins.entries()) {
+        if (!geos.length) continue;
+        const merged = mergeGeometries(geos, false);
+        if (!merged) continue;
+        const cfg = matLookup[matKey];
+        if (!cfg) continue;
+        const mesh = new THREE.Mesh(merged, cfg.mat);
+        mesh.castShadow = cfg.cast;
+        mesh.receiveShadow = cfg.receive;
+        chunk.group.add(mesh);
+        geos.forEach((g) => g.dispose());
+      }
+      chunk.bins.clear();
     }
-    chunk.bins.clear();
+  } else {
+    for (const chunk of chunks.values()) {
+      for (const geos of chunk.bins.values()) geos.forEach((g) => g.dispose());
+      chunk.bins.clear();
+    }
   }
 
   function pointInPoly(poly, x, z) {
@@ -407,15 +417,15 @@ export function buildCity(scene, data, osmMeta = null) {
   };
   const hitsBuilding = solid;
   solid = (x, z) => hitsBuilding(x, z) || hitsTree(x, z);
-  createTrees(scene, validTrees);
+  if (!skipMeshes) createTrees(scene, validTrees);
 
   // Instanced streetlights with soft night pools & halos across all roads
   const validLamps = lampCandidates.filter((l) => !solid(l.x, l.z) && !onRoad(l.x, l.z, 0.3)).slice(0, 2600);
-  const setNight = createStreetLamps(scene, validLamps);
+  const setNight = skipMeshes ? () => {} : createStreetLamps(scene, validLamps);
 
   // Real OSM POI Labels (D.t)
   const poiSprites = [];
-  if (Array.isArray(data.t)) {
+  if (!skipMeshes && Array.isArray(data.t)) {
     for (const [label, x, y] of data.t) {
       const sprite = createPoiSprite(label);
       sprite.position.set(x, 26, -y);
