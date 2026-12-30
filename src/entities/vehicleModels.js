@@ -449,6 +449,48 @@ export function createPlayerVehicleModel(profileId = 'hatchback', paintColor = 0
       .catch(() => {});
     return m;
   }
+  const customGarageGlbs = {
+    scorpio_n: {
+      url: '/models/vehicles/traffic/SUVs/2022_mahindra_scorpio-n.glb',
+      length: 4.66,
+      fallbackScale: [1.11, 1.28, 1.21],
+    },
+    fortuner: {
+      url: '/models/vehicles/traffic/SUVs/2015_toyota_fortuner.glb',
+      length: 4.7,
+      fallbackScale: [1.06, 1.26, 1.22],
+    },
+    skyline_r34: {
+      url: '/models/vehicles/traffic/sports/1999_nissan_skyline_gt-r34_c-_west_srs_edition.glb',
+      length: 4.6,
+      fallbackScale: [1.03, 0.92, 1.19],
+    },
+    shelby_patrol: {
+      url: '/models/vehicles/traffic/emergency/2013_ford_shelby_gt500_-_patrol.glb',
+      length: 4.78,
+      fallbackScale: [1.08, 0.96, 1.24],
+    },
+  };
+  if (customGarageGlbs[profileId]) {
+    const spec = customGarageGlbs[profileId];
+    const m = createHatchbackModel(paintColor);
+    m.bodyGroup.scale.set(...spec.fallbackScale);
+    loadGlbOnce(spec.url)
+      .then((scene) => {
+        m.bodyGroup.scale.set(1, 1, 1);
+        m.bodyGroup.children.forEach((c) => {
+          c.visible = false;
+        });
+        m.frontSteerPivots.forEach((p) => (p.visible = false));
+        m.wheels.forEach((w) => (w.visible = false));
+        const glb = normalizeVehicleClone(scene, spec.length, true);
+        m.bodyGroup.add(glb);
+      })
+      .catch((err) => {
+        console.warn(`${profileId} GLB load error:`, err);
+      });
+    return m;
+  }
   if (profileId === 'auto') {
     const m = createHatchbackModel(0x246a35);
     m.bodyGroup.scale.set(0.8, 1.12, 0.72);

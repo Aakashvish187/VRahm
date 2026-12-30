@@ -12,7 +12,11 @@ const GARAGE_VEHICLES = [
   { id: 'sedan', label: 'Honda City (2017)', cost: 0, topKmh: 200, speed: 90, accel: 84, handling: 86, braking: 84, gearbox: '6-Speed Manual' },
   { id: 'suv', label: 'Compact SUV', cost: 0, topKmh: 200, speed: 86, accel: 80, handling: 78, braking: 80, gearbox: '6-Speed Manual' },
   { id: 'defender', label: 'Land Rover Defender 110', cost: 0, topKmh: 200, speed: 92, accel: 86, handling: 80, braking: 84, gearbox: '6-Speed Manual' },
+  { id: 'scorpio_n', label: 'Mahindra Scorpio-N (2022)', cost: 0, topKmh: 200, speed: 91, accel: 85, handling: 82, braking: 85, gearbox: '6-Speed Manual' },
+  { id: 'fortuner', label: 'Toyota Fortuner (2015)', cost: 0, topKmh: 200, speed: 90, accel: 84, handling: 81, braking: 84, gearbox: '6-Speed Manual' },
   { id: 'sports', label: 'Lamborghini Aventador', cost: 0, topKmh: 200, speed: 100, accel: 96, handling: 92, braking: 95, gearbox: '6-Speed Manual' },
+  { id: 'skyline_r34', label: 'Nissan Skyline GT-R R34', cost: 0, topKmh: 200, speed: 99, accel: 95, handling: 95, braking: 94, gearbox: '6-Speed Manual' },
+  { id: 'shelby_patrol', label: 'Ford Shelby GT500 Patrol', cost: 0, topKmh: 200, speed: 98, accel: 94, handling: 91, braking: 93, gearbox: '6-Speed Manual' },
   { id: 'auto', label: 'Ahmedabad CNG Auto', cost: 0, topKmh: 200, speed: 80, accel: 74, handling: 92, braking: 80, gearbox: '6-Speed Manual' },
   { id: 'motorcycle', label: 'Commuter 125cc', cost: 0, topKmh: 200, speed: 90, accel: 94, handling: 90, braking: 86, gearbox: '6-Speed Manual' },
 ];
